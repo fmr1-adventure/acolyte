@@ -115,6 +115,18 @@ est redessinée ; et une nouvelle version publiée s'installe dès que
 l'enfant est sur sa liste, jamais au milieu d'une activité. Pendant une
 activité, la petite bande de pictogrammes allume l'activité en cours.
 
+**Voir demain, ou sa semaine.** Pour se projeter, l'enfant peut regarder
+la suite, sans rien pouvoir y lancer. Par défaut, le soir, à l'heure où
+« Aller se coucher » se débloque, un bouton « 🌅 Et demain ? » apparaît
+en bas de sa liste, et aussi dans le coffre du soir, avant « Terminé ! ».
+Il montre la journée de demain telle qu'elle sera vraiment (retouches
+comprises), avec en tête les pictogrammes de ses sorties et activités, et
+la voix la résume (« Demain, c'est mercredi. Le matin : l'école.
+L'après-midi : la piscine. »). Les parents peuvent aussi choisir de ne
+rien montrer, ou de montrer **sa semaine** : « 🗓️ Ma semaine » liste
+alors les 7 prochains jours avec leurs pictogrammes, et chaque jour
+s'ouvre et s'écoute comme demain.
+
 **Partir à l'aventure.** Juste au-dessus de la prochaine sortie de la
 liste, un gros bouton violet 🚗 « Partir à l'aventure » : l'enfant sait
 qu'il part à l'aventure, et c'est le seul moyen de partir. Dès qu'il
@@ -369,6 +381,8 @@ boutons en bas : **code parent** et **cet appareil**.
     une heure qui changeait selon le jour) : rien ne change avant
     « C'est bon ✓ ». D'ici là, l'ancienne semaine type reste modifiable
     depuis l'aperçu.
+  - En bas de « Prochains jours », **ce que l'enfant voit à l'avance** :
+    rien, demain le soir (par défaut), ou sa semaine.
 - **Quand une activité revient** — toucher une activité dans la
   bibliothèque (ou dans la journée type) ouvre sa fiche : on y coche
   ses jours, **son heure** (une seule, obligatoire dès qu'un jour est

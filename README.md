@@ -80,6 +80,9 @@ Détail technique : [`app/README.md`](app/README.md). En bref :
   les éléments (au doigt ou à la souris, l'emplacement d'arrivée est
   montré), ajouter, retirer ou sauter un élément, ajout rapide par phrase
   tapée ou dictée.
+- **Voir demain** : le soir, « Et demain ? » montre et lit la journée du
+  lendemain, pour se projeter ; les parents peuvent montrer plutôt toute
+  la semaine, ou rien.
 - **Journée type** : une seule journée pour tous les jours (routines et
   repas), où les activités qui reviennent se placent toutes seules à leur
   heure. Les exceptions se règlent sur les deux semaines à venir, où

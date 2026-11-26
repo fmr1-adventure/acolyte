@@ -316,3 +316,26 @@ test("indexAMarquer : la deuxième occurrence, et à partir d'un indice", () => 
   assert.equal(J.indexAMarquer(p, "routine", "partir"), 2);
   assert.equal(J.indexAMarquer(p, "routine", "partir", 3), -1);
 });
+
+test("momentsDuJour : les activités du matin, de l'après-midi et du soir", () => {
+  const items = [
+    { type: "repas", id: "petit-dej", heure: "08:00" },
+    { type: "aventure", id: "ecole", heure: "08:30" },
+    { type: "repas", id: "dejeuner", heure: "12:00" },
+    { type: "aventure", id: "seance" },
+    { type: "aventure", id: "piscine", heure: "17:15" },
+    { type: "choix", options: ["a", "b"] },
+    { type: "aventure", id: "veillee", heure: "19:30" },
+  ];
+  const estActivite = it => it.type === "aventure" || it.type === "choix";
+  const nomDe = it => ({ ecole: "l'école", seance: "la séance", piscine: "la piscine", veillee: "la veillée" }[it.id] || "un moment au choix");
+  assert.deepEqual(J.momentsDuJour(items, estActivite, nomDe), [
+    { moment: "Le matin", noms: ["l'école"] },
+    { moment: "L'après-midi", noms: ["la séance", "la piscine", "un moment au choix"] },
+    { moment: "Le soir", noms: ["la veillée"] },
+  ]);
+  assert.equal(J.phraseJourAVenir("Demain, c'est mercredi.", items, estActivite, nomDe),
+    "Demain, c'est mercredi. Le matin : l'école. L'après-midi : la séance, la piscine et un moment au choix. Le soir : la veillée.");
+  assert.equal(J.phraseJourAVenir("Demain, c'est dimanche.", items.slice(0, 1), estActivite, nomDe),
+    "Demain, c'est dimanche. Une journée à la maison.");
+});

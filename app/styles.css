@@ -276,6 +276,16 @@ html { font-size: clamp(16px, 1.6vw + 12px, 19px); }
 .carte-plus-tard .carte-jour-emoji { font-size: 22px; }
 .carte-plus-tard .carte-jour-nom { font-size: 16px; font-weight: 600; color: var(--text-soft); }
 .jour-plus-tard-titre { margin: 6px 0 -4px; }
+/* Voir à l'avance : demain, la semaine (rien ne s'y lance). */
+.voir-avance { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.btn-voir-avance { flex: 1 1 200px; padding: 14px 16px; font: inherit; font-size: 19px; font-weight: 700; color: var(--text); background: var(--surface); border: 3px solid var(--surface-high); }
+#coffre-recompense .btn-voir-avance { margin-bottom: 12px; }
+#jour-avenir-contenu, #semaine-enfant-contenu { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; flex: 1; min-height: 0; padding-bottom: 24px; }
+.jour-avenir-entete { font-size: 44px; text-align: center; padding: 12px; letter-spacing: 6px; }
+#jour-avenir-contenu .carte-jour { text-align: left; font: inherit; color: inherit; width: 100%; }
+.ligne-semaine-enfant { display: flex; align-items: center; gap: 14px; padding: 14px 16px; font: inherit; color: var(--text); background: var(--surface); border: 3px solid var(--surface-high); text-align: left; }
+.ligne-semaine-nom { font-size: 20px; font-weight: 700; min-width: 7.5em; }
+.ligne-semaine-pictos { font-size: 30px; letter-spacing: 4px; }
 .jour-message { text-align: center; font-size: 20px; font-weight: 700; padding: 18px; color: var(--text-soft); }
 .carte-jour.clignote { animation: clignoterCarte .6s ease-in-out 3; }
 

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <!-- Même numéro que VERSION_APP (app.js) et CACHE_NAME (sw.js), cf.
      verifierVersionPage() dans app.js. -->
-<meta name="acolyte-version" content="26">
+<meta name="acolyte-version" content="27">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Acolyte</title>
 <link rel="stylesheet" href="styles.css">
@@ -195,6 +195,24 @@
   <!-- Construit par construireChemin() (app.js) : une route qui serpente du
        départ, en bas, à la récompense finale, en haut ; l'enfant fait
        glisser chaque pièce sur le rond qui brille. -->
+  <!-- ============ Voir à l'avance : un jour à venir, la semaine ============ -->
+  <div id="screen-jour-avenir" class="screen">
+    <div class="barre-haut">
+      <button class="btn-retour-ecran" id="btn-retour-jour-avenir" aria-label="Retour">←</button>
+      <div class="prenom-actif" id="titre-jour-avenir">Demain</div>
+      <button class="btn-voix" id="btn-voix-jour-avenir" aria-label="Réécouter">🔊</button>
+    </div>
+    <div id="jour-avenir-contenu"></div>
+  </div>
+  <div id="screen-semaine-enfant" class="screen">
+    <div class="barre-haut">
+      <button class="btn-retour-ecran" id="btn-retour-semaine-enfant" aria-label="Retour à ma journée">←</button>
+      <div class="prenom-actif">Ma semaine</div>
+      <div></div>
+    </div>
+    <div id="semaine-enfant-contenu"></div>
+  </div>
+
   <div id="screen-chemin" class="screen">
     <div class="barre-haut">
       <button class="btn-retour-ecran" id="btn-retour-chemin" aria-label="Retour à ma journée">←</button>
@@ -1056,6 +1074,7 @@
     <div id="coffre-texte" class="texte-consigne"></div>
     <div id="coffre-recompense">
       <div id="coffre-recompense-texte"></div>
+      <button class="btn-voir-avance hidden" id="btn-demain-coffre">🌅 Et demain ?</button>
       <button class="btn-continuer" id="btn-continuer-coffre">Terminé !</button>
     </div>
   </div>

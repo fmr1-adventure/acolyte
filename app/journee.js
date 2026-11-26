@@ -112,6 +112,32 @@ function indexAMarquer(planning, type, id, depuis) {
     && ((it.type === type && it.id === id) || (type === "aventure" && it.type === "choix" && it.choisi === id)));
 }
 
+// Un jour à venir, vu par l'enfant : ses activités par moment de la
+// journée. Sans heure, un élément prend celle de ce qui le précède.
+function momentsDuJour(items, estActivite, nomDe) {
+  const moments = [["Le matin", []], ["L'après-midi", []], ["Le soir", []]];
+  let heure = "00:00";
+  items.forEach(it => {
+    if (it.heure) heure = it.heure;
+    if (!estActivite(it)) return;
+    const nom = nomDe(it);
+    if (!nom) return;
+    moments[heure < "12:00" ? 0 : heure < "18:00" ? 1 : 2][1].push(nom);
+  });
+  return moments.filter(([, noms]) => noms.length).map(([moment, noms]) => ({ moment, noms }));
+}
+
+// « A, B et C »
+function enumeration(noms) {
+  return noms.length > 1 ? noms.slice(0, -1).join(", ") + " et " + noms[noms.length - 1] : noms[0];
+}
+
+function phraseJourAVenir(intro, items, estActivite, nomDe) {
+  const moments = momentsDuJour(items, estActivite, nomDe);
+  if (!moments.length) return intro + " Une journée à la maison.";
+  return [intro, ...moments.map(m => finPhrase(m.moment + " : " + enumeration(m.noms)))].join(" ");
+}
+
 // La prochaine sortie de la liste, où se pose le bouton « Partir à
 // l'aventure » : la première encore à venir (maintenant, après ou plus
 // tard) — `-1` s'il n'y en a plus. `estSortie(item)` dit si un item est une
@@ -120,4 +146,4 @@ function indexProchaineSortie(planning, statuts, estSortie) {
   return planning.findIndex((it, i) => ["maintenant", "apres", "plus-tard"].includes(statuts[i]) && estSortie(it));
 }
 
-if (typeof module !== "undefined") module.exports = { estAFaire, heureAtteinte, statutsJournee, phrasesJournee, phraseMaintenant, indexAMarquer, indexProchaineSortie, finPhrase };
+if (typeof module !== "undefined") module.exports = { estAFaire, heureAtteinte, statutsJournee, phrasesJournee, phraseMaintenant, indexAMarquer, indexProchaineSortie, finPhrase, momentsDuJour, phraseJourAVenir };

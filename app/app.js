@@ -47,7 +47,7 @@
 // caches et on recharge, une seule fois par session, avant d'exécuter
 // quoi que ce soit d'autre.
 // ---------------------------------------------------------------------
-const VERSION_APP = "26";
+const VERSION_APP = "27";
 
 // Journal technique de l'appareil (`acolyte_journal`, partagé par appareil
 // comme le code parent) : démarrages, rechargements et erreurs non
@@ -1835,6 +1835,7 @@ function construireListeJour(etat) {
     .filter(v => v.lib && v.statut !== "passe");
   if (visibles.length === 0) {
     liste.appendChild(messageListeJour("Rien de prévu aujourd'hui."));
+    ajouterBoutonsVoirAvance(liste);
     return;
   }
 
@@ -1874,6 +1875,138 @@ function construireListeJour(etat) {
     if (v.i === indexSortie) liste.appendChild(boutonDepart(v.i));
     liste.appendChild(carteListeJour(v, resultat, v.i === indexSortie));
   });
+  ajouterBoutonsVoirAvance(liste);
+}
+
+// ---------------------------------------------------------------------
+// Voir à l'avance : demain (le soir, à l'heure du coucher) ou la semaine,
+// selon le réglage parent « Ce que l'enfant voit à l'avance ». Rien ne se
+// lance depuis ces écrans : on regarde, on écoute.
+// ---------------------------------------------------------------------
+const CHOIX_VOIR_AVANCE = [["rien", "Rien"], ["demain", "Demain, le soir"], ["semaine", "Sa semaine"]];
+function voirAvance() {
+  try {
+    const v = localStorage.getItem(cle("voir_avance"));
+    return CHOIX_VOIR_AVANCE.some(([c]) => c === v) ? v : "demain";
+  } catch (e) { return "demain"; }
+}
+function changerVoirAvance(v) {
+  try { localStorage.setItem(cle("voir_avance"), v); } catch (e) {}
+}
+
+// L'heure où « Aller se coucher » se débloque (18:00 par défaut).
+function heureDuSoir() {
+  const r = toutesLesRoutines().find(x => x.disponibleApresHeure !== undefined);
+  const h = r ? r.disponibleApresHeure : 18;
+  return String(h).padStart(2, "0") + ":00";
+}
+function cEstLeSoir() { return heureActuelleHHMM() >= heureDuSoir(); }
+
+function cleDansNJours(n) {
+  const d = dateActuelle();
+  return cleJourPour(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
+}
+
+// Le jour tel qu'il sera, sans les préparations automatiques.
+function planningVuPourDate(dateKey) {
+  let items;
+  if (trameActive()) items = planningCalcule(dateKey);
+  else {
+    const futur = chargerPlanningFutur();
+    items = Array.isArray(futur[dateKey]) ? futur[dateKey] : planningParDefaut(dateKey);
+  }
+  return items.filter(it => !it.auto && libelleItemPlanning(it));
+}
+function estActiviteAVenir(item) { return item.type === "aventure" || item.type === "choix"; }
+function nomAVenir(item) {
+  if (item.type === "choix") return "un moment au choix";
+  const lib = libelleItemPlanning(item);
+  return lib ? lib.nom : null;
+}
+function nomDuJour(dateKey) {
+  return dateDeCle(dateKey).toLocaleDateString("fr-FR", { weekday: "long" });
+}
+
+function ajouterBoutonsVoirAvance(liste) {
+  const mode = voirAvance();
+  if (mode === "rien") return;
+  const bloc = document.createElement("div");
+  bloc.className = "voir-avance";
+  if (cEstLeSoir()) {
+    const demain = document.createElement("button");
+    demain.type = "button";
+    demain.className = "btn-voir-avance";
+    demain.textContent = "🌅 Et demain ?";
+    demain.onclick = () => ouvrirJourAVenir(cleDansNJours(1), construireMenu);
+    bloc.appendChild(demain);
+  }
+  if (mode === "semaine") {
+    const semaine = document.createElement("button");
+    semaine.type = "button";
+    semaine.className = "btn-voir-avance";
+    semaine.textContent = "🗓️ Ma semaine";
+    semaine.onclick = ouvrirSemaineEnfant;
+    bloc.appendChild(semaine);
+  }
+  if (bloc.children.length) liste.appendChild(bloc);
+}
+
+let retourJourAVenir = null;
+let phraseJourAVenirCourante = "";
+function ouvrirJourAVenir(dateKey, retour) {
+  retourJourAVenir = retour || construireMenu;
+  const items = planningVuPourDate(dateKey);
+  const jour = nomDuJour(dateKey);
+  const estDemain = dateKey === cleDansNJours(1);
+  const Jour = jour.charAt(0).toUpperCase() + jour.slice(1);
+  document.getElementById("titre-jour-avenir").textContent = estDemain ? "Demain, " + jour : Jour;
+  const conteneur = document.getElementById("jour-avenir-contenu");
+  conteneur.replaceChildren();
+  // En tête, ce qui aide à se projeter : les sorties et activités du jour.
+  const activites = items.filter(estActiviteAVenir);
+  const entete = document.createElement("div");
+  entete.className = "jour-avenir-entete";
+  entete.textContent = activites.length ? activites.map(it => (libelleItemPlanning(it) || {}).emoji).filter(Boolean).join(" ") : "🏠";
+  conteneur.appendChild(entete);
+  items.forEach(item => {
+    const lib = libelleItemPlanning(item);
+    const carte = document.createElement("button");
+    carte.type = "button";
+    carte.className = "carte-jour carte-plus-tard type-" + natureItem(item);
+    const heure = item.heure ? `<span class="carte-jour-heure">🕒 ${item.heure}</span>` : "";
+    carte.innerHTML = `<div class="carte-jour-corps"><span class="carte-jour-emoji">${lib.emoji}</span>`
+      + `<span class="carte-jour-texte"><span class="carte-jour-nom">${lib.nom}</span>${heure}</span></div>`;
+    carte.onclick = () => dire(lib.nom + (item.heure ? ", à " + item.heure.replace(":", " h ") : "") + ".");
+    conteneur.appendChild(carte);
+  });
+  phraseJourAVenirCourante = phraseJourAVenir(estDemain ? "Demain, c'est " + jour + "." : Jour + ".", items, estActiviteAVenir, nomAVenir);
+  afficherEcran("screen-jour-avenir");
+  dire(phraseJourAVenirCourante);
+}
+
+function ouvrirSemaineEnfant() {
+  const conteneur = document.getElementById("semaine-enfant-contenu");
+  conteneur.replaceChildren();
+  for (let n = 1; n <= 7; n++) {
+    const dateKey = cleDansNJours(n);
+    const items = planningVuPourDate(dateKey);
+    const emojis = items.filter(estActiviteAVenir).map(it => (libelleItemPlanning(it) || {}).emoji).filter(Boolean);
+    const jour = nomDuJour(dateKey);
+    const ligne = document.createElement("button");
+    ligne.type = "button";
+    ligne.className = "ligne-semaine-enfant";
+    const nom = document.createElement("span");
+    nom.className = "ligne-semaine-nom";
+    nom.textContent = n === 1 ? "Demain" : jour.charAt(0).toUpperCase() + jour.slice(1);
+    const pictos = document.createElement("span");
+    pictos.className = "ligne-semaine-pictos";
+    pictos.textContent = emojis.length ? emojis.join(" ") : "🏠";
+    ligne.append(nom, pictos);
+    ligne.onclick = () => ouvrirJourAVenir(dateKey, ouvrirSemaineEnfant);
+    conteneur.appendChild(ligne);
+  }
+  afficherEcran("screen-semaine-enfant");
+  dire("Ta semaine. Touche un jour pour l'écouter.");
 }
 
 // Le portail « Partir à l'aventure », juste au-dessus de la prochaine
@@ -3397,6 +3530,23 @@ function construireParentPlanningJournees() {
       ouvrir: () => ouvrirJourneeFuture(dateKey),
     });
   }
+
+  // Ce que l'enfant voit des jours à venir, depuis sa liste.
+  const titre = document.createElement("div");
+  titre.className = "groupe-journee-titre groupe-parent-titre";
+  titre.textContent = "CE QUE L'ENFANT VOIT À L'AVANCE";
+  const aide = document.createElement("div");
+  aide.className = "info-quand";
+  const aides = {
+    rien: "Rien : sa liste ne montre que sa journée.",
+    demain: "Demain, le soir : « Et demain ? » apparaît à l'heure du coucher et dans le coffre du soir.",
+    semaine: "Sa semaine : « Ma semaine » montre les 7 prochains jours, et « Et demain ? » le soir.",
+  };
+  aide.textContent = aides[voirAvance()];
+  const grille = document.createElement("div");
+  grille.className = "grille-entourage";
+  construireChoixUnique(grille, CHOIX_VOIR_AVANCE, voirAvance(), v => { changerVoirAvance(v); construireParentPlanningJournees(); });
+  liste.append(titre, grille, aide);
 }
 
 // Ce que contient un jour, en un coup d'œil : ses activités, moments au
@@ -7013,6 +7163,8 @@ function allerDormir() {
   document.getElementById("coffre-texte").textContent = texte;
   document.getElementById("coffre-recompense-texte").textContent = "+ " + etoiles + " ⭐ aujourd'hui";
   ouvrirCoffre(texte, ["⭐", "✨", "🎉", "⭐", "✨"], endormir);
+  // Avant de dormir, se projeter sur demain (si le réglage le permet).
+  document.getElementById("btn-demain-coffre").classList.toggle("hidden", voirAvance() === "rien");
 }
 
 // Écran coffre : partagé entre la récompense de fin de journée (étoiles),
@@ -7045,6 +7197,7 @@ let coffreRetour = null;
 let coffreAvantOuverture = null;
 function ouvrirCoffre(texteVoix, symbolesConfettis, retour, avantOuverture) {
   coffreRetour = retour;
+  document.getElementById("btn-demain-coffre").classList.add("hidden");
   document.getElementById("coffre-titre").textContent = "Bravo " + profilActif().prenom + " !";
   afficherEcran("screen-coffre");
   const emoji = document.getElementById("coffre-emoji");
@@ -7703,6 +7856,10 @@ document.getElementById("pc-genre-fille").onclick = () => choisirGenreInitial("f
 // (fin de journée vs retour d'aventure) : `coffreRetour` est fixé par
 // `ouvrirCoffre()` juste avant l'ouverture de l'écran.
 document.getElementById("btn-continuer-coffre").onclick = () => { if (coffreRetour) coffreRetour(); };
+document.getElementById("btn-demain-coffre").onclick = () => ouvrirJourAVenir(cleDansNJours(1), () => afficherEcran("screen-coffre"));
+document.getElementById("btn-retour-jour-avenir").onclick = () => { const r = retourJourAVenir; retourJourAVenir = null; (r || construireMenu)(); };
+document.getElementById("btn-voix-jour-avenir").onclick = () => dire(phraseJourAVenirCourante);
+document.getElementById("btn-retour-semaine-enfant").onclick = () => construireMenu();
 document.getElementById("coffre-emoji").onclick = ouvrirCadenasCoffre;
 document.getElementById("btn-arrive").onclick = allerValidationArrivee;
 document.getElementById("btn-cest-parti").onclick = terminerVisite;
