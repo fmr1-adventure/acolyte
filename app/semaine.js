@@ -222,5 +222,5 @@ function migrerActivitesDatees(aventures, planningFutur, aujourdhui, planningPou
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { NOMS_JOURS, jourSemaineDe, lundiDe, tombeCeJour, creerSemaineType, planningDuJour, prochainesDates, prochaineFois, placerSelonHeure, quandDeLActivite, avecRythmeDeLActivite, appliquerQuand, joursCourts, etiquetteRythme, phraseQuand, differencesJour, ajouterAuxSeptJours, insererActivite, deplacerElement, migrerActivitesDatees };
+  module.exports = { NOMS_JOURS, copieProfonde, cleComparaison, jourSemaineDe, lundiDe, tombeCeJour, creerSemaineType, planningDuJour, prochainesDates, prochaineFois, placerSelonHeure, quandDeLActivite, avecRythmeDeLActivite, appliquerQuand, joursCourts, etiquetteRythme, phraseQuand, differencesJour, ajouterAuxSeptJours, insererActivite, deplacerElement, migrerActivitesDatees };
 }

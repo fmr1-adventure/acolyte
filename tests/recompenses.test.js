@@ -72,3 +72,8 @@ test("etoilesAMettreDeCote : seulement celles qui ne l'ont pas déjà été", ()
   assert.equal(R.etoilesAMettreDeCote({ etoiles: 4, etoilesMisesDeCote: 3 }), 1);
   assert.equal(R.etoilesAMettreDeCote({ etoiles: 0 }), 0);
 });
+
+test("cheminTermine : vrai seulement quand toutes les cases sont posées", () => {
+  assert.equal(R.cheminTermine({ cases: 20, posees: 20 }), true);
+  assert.equal(R.cheminTermine({ cases: 20, posees: 19 }), false);
+});

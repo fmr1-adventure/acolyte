@@ -33,12 +33,13 @@
  * ci-dessous — jamais un problème en usage réel, seulement le tout
  * premier écran de configuration doit être en ligne.
  */
-const CACHE_NAME = "acolyte-v25";
+const CACHE_NAME = "acolyte-v26";
 const A_METTRE_EN_CACHE = [
   "./",
   "./index.html",
   "./styles.css",
   "./semaine.js",
+  "./trame.js",
   "./journee.js",
   "./recompenses.js",
   "./app.js",

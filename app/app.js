@@ -47,7 +47,7 @@
 // caches et on recharge, une seule fois par session, avant d'exécuter
 // quoi que ce soit d'autre.
 // ---------------------------------------------------------------------
-const VERSION_APP = "25";
+const VERSION_APP = "26";
 
 // Journal technique de l'appareil (`acolyte_journal`, partagé par appareil
 // comme le code parent) : démarrages, rechargements et erreurs non
@@ -840,6 +840,67 @@ function sauverSemaineType(st) {
   try { localStorage.setItem(cle("semaine_type"), JSON.stringify(st)); } catch (e) {}
 }
 
+// Trame de journée (cf. trame.js) : une journée pour tous les jours, les
+// activités qui reviennent à leur heure, et les retouches des jours à
+// venir. Elle ne sert qu'après « C'est bon ✓ » sur l'aperçu.
+// Le jour de la bascule, la liste d'aujourd'hui vient encore de la semaine
+// type (son « partir » n'est pas automatique) : rien d'automatique n'y touche.
+function jourParTrame(etat) {
+  return trameActive() && !!etat && etat.parTrame === true;
+}
+function trameActive() {
+  try { return localStorage.getItem(cle("trame_validee")) === "1"; } catch (e) { return false; }
+}
+function lireJSON(nom, defaut) {
+  try { const v = JSON.parse(localStorage.getItem(cle(nom))); return v === null || v === undefined ? defaut : v; } catch (e) { return defaut; }
+}
+function ecrireJSON(nom, valeur) {
+  try { localStorage.setItem(cle(nom), JSON.stringify(valeur)); } catch (e) {}
+}
+function chargerTrame() {
+  const t = lireJSON("trame", null);
+  return Array.isArray(t) ? t : journeeTypeHistorique().filter(it => it.type !== "aventure");
+}
+function sauverTrame(items) { ecrireJSON("trame", items); }
+function chargerRecurrences() {
+  const r = lireJSON("recurrences", {});
+  return r && typeof r === "object" && !Array.isArray(r) ? r : {};
+}
+function sauverRecurrences(map) { ecrireJSON("recurrences", map); }
+function chargerRetouches() {
+  const r = lireJSON("retouches", {});
+  return r && typeof r === "object" && !Array.isArray(r) ? r : {};
+}
+function sauverRetouches(map) { ecrireJSON("retouches", map); }
+
+// Routines « avant chaque sortie » : « Se préparer à partir » l'est tant
+// qu'un parent n'a pas décoché la case.
+function idsPreparation() {
+  return toutesLesRoutines()
+    .filter(r => r.avantChaqueSortie === true || (r.avantChaqueSortie === undefined && r.id === "partir"))
+    .map(r => r.id);
+}
+function jourBaseTrame(dateKey) {
+  const preps = idsPreparation();
+  const trame = chargerTrame().filter(it => !(it.type === "routine" && preps.includes(it.id)));
+  return jourDeBase(trame, chargerRecurrences(), dateKey, estItemCoucher);
+}
+function planningCalcule(dateKey) {
+  const r = chargerRetouches()[dateKey];
+  return placerPreparations(appliquerRetouches(jourBaseTrame(dateKey), r, estItemCoucher), idsPreparation(), estSortieListe, (r && r.preparationsRetirees) || []);
+}
+// Le jour tel qu'il serait sans retouche (badge « comme d'hab. »).
+function planningHabituel(dateKey) {
+  return placerPreparations(jourBaseTrame(dateKey), idsPreparation(), estSortieListe, []);
+}
+// Quand revient une activité : sa récurrence une fois la trame active,
+// sinon ce qu'en dit la semaine type.
+function quandActivite(id) {
+  if (!trameActive()) return quandDeLActivite(chargerSemaineType(), id);
+  const r = chargerRecurrences()[id];
+  return r ? { jours: [...r.jours], heure: r.heure || null, selonLeJour: false, rythme: r.rythme || null } : { jours: [], heure: null, selonLeJour: false, rythme: null };
+}
+
 // Le coucher : la routine débloquée par l'heure (`disponibleApresHeure`),
 // qui clôt la journée de l'enfant.
 function estItemCoucher(item) {
@@ -849,6 +910,7 @@ function estItemCoucher(item) {
 // Planning d'une journée qui n'a pas été préparée à l'avance : celui de
 // son jour dans la semaine type. `dateKey` absent = aujourd'hui.
 function planningParDefaut(dateKey) {
+  if (trameActive()) return planningCalcule(dateKey || cleJour());
   return planningDuJour(chargerSemaineType(), dateKey || cleJour());
 }
 
@@ -914,7 +976,7 @@ function cleJour() { return cleJourPour(new Date()); }
 function etatParDefaut(planningSeed) {
   const routines = {};
   toutesLesRoutines().forEach(r => { routines[r.id] = { fait: [], valide: false, etoileDonnee: false }; });
-  return { jour: cleJour(), routines, etoiles: 0, journeeFaite: false, reveilFait: false, reveil: { bienDormi: null, humeur: null }, planning: planningSeed || planningParDefaut(), seances: [], itemsMigres: true };
+  return { jour: cleJour(), routines, etoiles: 0, journeeFaite: false, reveilFait: false, reveil: { bienDormi: null, humeur: null }, planning: planningSeed || planningParDefaut(), seances: [], itemsMigres: true, parTrame: trameActive() };
 }
 // Répare un état du jour dont la forme est incomplète (ex. un champ
 // ajouté par une mise à jour de l'app depuis la dernière sauvegarde de
@@ -1036,6 +1098,17 @@ function sauverPlanningFutur(map) {
 // modifications suivantes passent par `etat.planning` normalement, pas
 // par ce carnet) et sert de graine à `etatParDefaut()`.
 function consommerPlanningFuturPourAujourdhui() {
+  if (trameActive()) {
+    // La graine du matin est le jour calculé ; ses retouches (et celles
+    // des jours passés) n'ont plus lieu d'être.
+    const c = cleJour();
+    const graine = planningCalcule(c);
+    const tous = chargerRetouches();
+    const reference = dateDeCle(c);
+    Object.keys(tous).forEach(d => { if (dateDeCle(d) <= reference) delete tous[d]; });
+    sauverRetouches(tous);
+    return graine;
+  }
   const futur = chargerPlanningFutur();
   const c = cleJour();
   if (!Array.isArray(futur[c])) return undefined;
@@ -1519,6 +1592,7 @@ function synchroniserAvatar(etat) {
 // ---------------------------------------------------------------------
 function construireMenu() {
   if (rechargerSiNouvelleVersion(true)) return;
+  questionHabille = null;
   const etat = chargerEtat();
   // Retour au menu = plus rien en cours à reprendre au prochain lancement
   // (cf. memoriserEnCours()/reprendreEnCours()).
@@ -1595,6 +1669,7 @@ function nomItemPlanning(item) {
 }
 
 let listeJourConstruite = false;
+let questionHabille = null; // indice de la préparation qui attend la réponse
 // Lecture suivie de toute la journée (cf. lireJournee()) : `null` hors
 // lecture.
 let lectureJournee = null;
@@ -1839,6 +1914,31 @@ function carteListeJour(v, resultat, estSortie) {
     carte.onclick = () => dire(prefixe + v.lib.nom + ".");
     return carte;
   }
+  if (questionHabille === v.i) {
+    const question = document.createElement("div");
+    question.className = "question-habille";
+    const texte = document.createElement("button");
+    texte.type = "button";
+    texte.className = "question-habille-texte";
+    texte.textContent = "🔊 " + QUESTION_HABILLE;
+    texte.onclick = () => dire(QUESTION_HABILLE);
+    const oui = document.createElement("button");
+    oui.type = "button";
+    oui.className = "btn-continuer";
+    oui.textContent = "👕 Oui, je suis habillé";
+    oui.onclick = () => repondreHabille(true);
+    const non = document.createElement("button");
+    non.type = "button";
+    non.className = "btn-secondaire";
+    non.textContent = "🔄 Non, je me rhabille";
+    non.onclick = () => repondreHabille(false);
+    const boutons = document.createElement("div");
+    boutons.className = "question-habille-boutons";
+    boutons.append(oui, non);
+    question.append(texte, boutons);
+    carte.appendChild(question);
+    return carte;
+  }
   const bouton = document.createElement("button");
   bouton.type = "button";
   bouton.className = "btn-continuer btn-cest-parti-jour";
@@ -1989,10 +2089,44 @@ function majBoutonsLecture(actif) {
   });
 }
 
+// « Avant de partir : es-tu toujours habillé ? » — posée au début d'une
+// préparation automatique, sauf si « S'habiller » vient d'être fait juste avant.
+const QUESTION_HABILLE = "Avant de partir : es-tu toujours habillé ?";
+function doitDemanderHabille(planning, index) {
+  const item = planning[index];
+  if (!trameActive() || !item || !item.auto || !idsPreparation().includes(item.id) || !routineParId("shabiller")) return false;
+  for (let p = index - 1; p >= 0; p--) {
+    if (planning[p].passe) continue;
+    return !(planning[p].type === "routine" && planning[p].id === "shabiller" && planning[p].fait);
+  }
+  return true;
+}
+function repondreHabille(oui) {
+  const index = questionHabille;
+  questionHabille = null;
+  const etat = chargerEtat();
+  const item = etat.planning[index];
+  if (!item) { construireMenu(); return; }
+  if (oui) { demarrerRoutine(item.id); return; }
+  // « S'habiller » revient juste avant, tâches décochées ; l'étoile reste.
+  etat.planning.splice(index, 0, { type: "routine", id: "shabiller", auto: true, pour: item.pour });
+  if (etat.routines.shabiller) { etat.routines.shabiller.fait = []; etat.routines.shabiller.valide = false; }
+  sauverEtat(etat);
+  construireMenu();
+  dire("D'accord : d'abord, on se rhabille.");
+}
+
 // « C'est parti » sur la carte « maintenant ».
 function lancerItemJour(index) {
-  const item = chargerEtat().planning[index];
+  const planning = chargerEtat().planning;
+  const item = planning[index];
   if (!item) return;
+  if (item.type === "routine" && doitDemanderHabille(planning, index)) {
+    questionHabille = index;
+    construireListeJour(chargerEtat());
+    dire(QUESTION_HABILLE);
+    return;
+  }
   if (item.type === "routine") { demarrerRoutine(item.id); return; }
   if (item.type === "aventure") { lancerActivite(item.id, index); return; }
   if (item.type === "choix") {
@@ -2055,7 +2189,12 @@ function validerChoix() {
   choixEnCours = null;
   const etat = chargerEtat();
   const item = etat.planning[index];
-  if (item && item.type === "choix") { item.choisi = selection; sauverEtat(etat); }
+  if (item && item.type === "choix") {
+    item.choisi = selection;
+    // Une sortie choisie reçoit sa préparation, placée juste avant le moment au choix.
+    if (jourParTrame(etat)) etat.planning = resynchroniserPreparations(etat.planning, idsPreparation(), estSortieListe, []);
+    sauverEtat(etat);
+  }
   construireMenu();
   if (!item || item.type !== "choix") return;
   // Une sortie choisie part, comme les autres, par le bouton 🚗 qui vient
@@ -2165,6 +2304,16 @@ const ROUTINES_REQUISES_DEPART = ["shabiller", "partir"];
 // routine placée après la sortie, sautée ou retirée du jour ne bloque
 // jamais (sinon la sortie resterait coincée pour toute la journée).
 function routinesManquantesAvantDepart(etat, indexSortie) {
+  if (jourParTrame(etat)) {
+    // Avec la trame, chaque sortie a sa préparation : c'est la dernière
+    // occurrence placée avant ELLE qui doit être faite.
+    const ids = [...new Set([...ROUTINES_REQUISES_DEPART, ...idsPreparation()])];
+    return ids.filter(id => {
+      let dernier = null;
+      etat.planning.forEach((it, i) => { if (i < indexSortie && it.type === "routine" && it.id === id && !it.passe) dernier = it; });
+      return dernier && !dernier.fait;
+    }).map(routineParId).filter(Boolean);
+  }
   return ROUTINES_REQUISES_DEPART.filter(id =>
     etat.planning.some((it, i) => i < indexSortie && it.type === "routine" && it.id === id && !it.passe)
     && etat.routines[id] && !etat.routines[id].valide
@@ -2326,12 +2475,21 @@ function ciblerAujourdhui() { planningCible = null; }
 // l'écrire dans cle("planning_futur") (cf. sauverPlanningCible()).
 function chargerPlanningCible() {
   if (planningCibleEstAujourdhui()) return chargerEtat().planning;
+  if (planningCible.trame) return chargerTrame();
+  if (trameActive()) return planningCalcule(planningCible.date);
   if (planningCible.jourSemaine) return chargerSemaineType()[String(planningCible.jourSemaine)];
   const futur = chargerPlanningFutur();
   return Array.isArray(futur[planningCible.date]) ? futur[planningCible.date] : planningParDefaut(planningCible.date);
 }
 function sauverPlanningCible(liste) {
-  if (planningCibleEstAujourdhui()) { const etat = chargerEtat(); etat.planning = liste; sauverEtat(etat); return; }
+  if (planningCibleEstAujourdhui()) {
+    const etat = chargerEtat();
+    etat.planning = jourParTrame(etat) ? resynchroniserPreparations(liste, idsPreparation(), estSortieListe, []) : liste;
+    sauverEtat(etat);
+    return;
+  }
+  if (planningCible.trame) { sauverTrame(liste.filter(it => it.type !== "aventure" && !it.auto)); return; }
+  if (trameActive()) { sauverRetouchesDuJour(planningCible.date, liste); return; }
   if (planningCible.jourSemaine) {
     const st = chargerSemaineType();
     st[String(planningCible.jourSemaine)] = liste;
@@ -2342,6 +2500,21 @@ function sauverPlanningCible(liste) {
   futur[planningCible.date] = liste;
   sauverPlanningFutur(futur);
 }
+// Un jour à venir ne garde que ses différences avec le jour calculé. Une
+// préparation automatique retirée de la liste est retenue par sa sortie.
+function sauverRetouchesDuJour(date, liste) {
+  const tous = chargerRetouches();
+  const avant = planningCalcule(date);
+  const r = retouchesDepuis(liste, jourBaseTrame(date));
+  const refs = new Set(refsDe(liste));
+  const gardees = new Set(liste.filter(it => it.auto).map(it => it.pour));
+  const retirees = avant.filter(it => it.auto && !gardees.has(it.pour) && refs.has(it.pour)).map(it => it.pour);
+  const anciennes = ((tous[date] && tous[date].preparationsRetirees) || []).filter(ref => refs.has(ref));
+  r.preparationsRetirees = [...new Set([...anciennes, ...retirees])];
+  if (retouchesVides(r)) delete tous[date]; else tous[date] = r;
+  sauverRetouches(tous);
+}
+
 // "Mercredi 3 septembre" — même formatage que majHorloge(), capitalisé.
 function dateLisible(dateKey) {
   const [y, m, d] = dateKey.split("-").map(Number);
@@ -2398,12 +2571,19 @@ function construireJournee() {
   const { courantIdx, suivantIdx } = reperesJournee(planning);
 
   const jourSemaine = planningCibleEstAujourdhui() ? null : planningCible.jourSemaine;
+  const modeTrame = !planningCibleEstAujourdhui() && !!planningCible.trame;
   document.getElementById("titre-journee").textContent =
     planningCibleEstAujourdhui() ? "Ma journée"
-      : jourSemaine ? "Planning"
+      : jourSemaine || modeTrame ? "Planning"
       : "Planning du " + dateLisible(planningCible.date);
-  construireEnteteSemaine(jourSemaine);
+  construireEnteteSemaine(jourSemaine, modeTrame);
   const semaineType = jourSemaine ? chargerSemaineType() : null;
+  // Jour à venir : cadre orange sur ce qui diffère du jour habituel.
+  const retouches = !planningCibleEstAujourdhui() && planningCible.date && trameActive() ? chargerRetouches()[planningCible.date] : null;
+  const refsPlanning = refsDe(planning);
+  const refsHabituelles = retouches ? new Set(refsDe(planningHabituel(planningCible.date))) : null;
+  const estRetouche = (item, ref) => !!retouches && !item.auto
+    && (!refsHabituelles.has(ref) || ref in (retouches.heures || {}) || (retouches.deplaces || []).some(d => d.ref === ref));
 
   const liste = document.createElement("div");
   liste.className = "liste-planning";
@@ -2421,7 +2601,13 @@ function construireJournee() {
     ligne.className = "ligne-journee type-" + (natureItem(item) === "maison" ? "maison" : item.type)
       + (i === courantIdx ? " journee-maintenant" : "")
       + (i === suivantIdx ? " journee-suivant" : "")
-      + (aujourdhui && item.passe ? " item-passe" : "");
+      + (aujourdhui && item.passe ? " item-passe" : "")
+      + (estRetouche(item, refsPlanning[i]) ? " item-retouche" : "");
+    // Préparation placée toute seule : la sortie qu'elle précède, côté parent.
+    const sortieDe = item.auto ? planning[refsPlanning.indexOf(item.pour)] : null;
+    const libSortie = sortieDe ? libelleItemPlanning(sortieDe) : null;
+    const sousLigneAuto = item.auto && (journeeEnEdition || !aujourdhui)
+      ? `<span class="texte-journee-reveil">automatique${libSortie ? " · avant " + libSortie.nom.toLowerCase() : ""}</span>` : "";
     const sousLigneHeure = item.heure ? `<span class="texte-journee-reveil">🕒 ${item.heure}</span>` : "";
     const sousLigneEntourage = lib.entourage
       ? `<span class="texte-journee-reveil">👪 ${lib.entourage.map(p => p.emoji + " " + p.nom).join(", ")}</span>` : "";
@@ -2431,7 +2617,7 @@ function construireJournee() {
     const sousLigneRythme = jourSemaine && item.rythme
       ? `<span class="texte-journee-reveil">prochaine fois : ${dateCourte(prochaineFois(item.rythme, jourSemaine, cleJour()))}</span>` : "";
     ligne.innerHTML = `<span class="emoji-journee">${lib.emoji}</span>`
-      + `<span class="texte-journee"><span>${lib.nom}</span>${sousLigneHeure}${sousLigneRythme}${sousLigneEntourage}</span>${badge}`;
+      + `<span class="texte-journee"><span>${lib.nom}</span>${sousLigneHeure}${sousLigneAuto}${sousLigneRythme}${sousLigneEntourage}</span>${badge}`;
     // Dans la semaine type, le rythme d'une activité se règle dans sa fiche.
     if (jourSemaine && item.type === "aventure") {
       const tag = document.createElement("button");
@@ -2441,7 +2627,18 @@ function construireJournee() {
       tag.onclick = () => ouvrirFicheActivite(item.id, jourSemaine);
       ligne.querySelector(".texte-journee").after(tag);
     }
-    if (journeeEnEdition) {
+    if (journeeEnEdition && item.auto) {
+      // Elle suit sa sortie : ni poignée ni heure, seulement la sauter.
+      const controles = document.createElement("div");
+      controles.className = "controles-edition-journee";
+      const btnSauter = document.createElement("button");
+      btnSauter.className = "btn-mini-edition";
+      btnSauter.textContent = aujourdhui && item.passe ? "↩︎" : "⏭";
+      btnSauter.setAttribute("aria-label", (aujourdhui && item.passe ? "Reprendre « " : "Sauter ce jour-là « ") + lib.nom + " »");
+      btnSauter.onclick = () => aujourdhui ? basculerPasseItemPlanning(i) : retirerItemPlanning(i);
+      if (!(aujourdhui && item.fait)) controles.appendChild(btnSauter);
+      ligne.appendChild(controles);
+    } else if (journeeEnEdition) {
       // Poignée de glisser-déposer : seule zone qui capte le geste, pour
       // que le reste de la ligne laisse défiler la liste au doigt.
       const poignee = document.createElement("button");
@@ -2491,6 +2688,7 @@ function construireJournee() {
 
   if (journeeEnEdition) {
     conteneur.appendChild(construireAjoutPlanning(planning));
+    if (modeTrame) conteneur.appendChild(construireAutourDeLaTrame());
     conteneur.appendChild(construireAjoutTexteLibre());
     construireResultatsAjoutTexte();
   }
@@ -2500,13 +2698,60 @@ function construireJournee() {
   btnModifier.setAttribute("aria-label", journeeEnEdition ? "Terminer la modification" : "Modifier la journée");
 }
 
+// « chaque mardi », « lun., mar., jeu. », « 1 jeudi sur 2 »
+function etiquetteRecurrence(r) {
+  if (!r.rythme && r.jours.length > 1 && r.jours.length < 7) return joursCourts(r.jours);
+  return etiquetteRythme({ jours: r.jours, rythme: r.rythme }, r.jours[0]);
+}
+
+// Sous la trame : ce qui s'y ajoute tout seul (préparations, activités).
+function construireAutourDeLaTrame() {
+  const bloc = document.createElement("div");
+  const titre = texte => { const t = document.createElement("div"); t.className = "groupe-journee-titre"; t.textContent = texte; bloc.appendChild(t); };
+  const carte = (emoji, nom, sous, droite) => {
+    const c = document.createElement("div");
+    c.className = "carte-routine carte-parent";
+    const n = document.createElement("div");
+    n.className = "carte-routine-nom";
+    n.textContent = emoji + " " + nom;
+    if (sous) { const d = document.createElement("div"); d.className = "carte-parent-soustitre"; d.textContent = sous; n.appendChild(d); }
+    c.appendChild(n);
+    if (droite) { const h = document.createElement("span"); h.className = "texte-journee-reveil"; h.textContent = droite; c.appendChild(h); }
+    bloc.appendChild(c);
+    return c;
+  };
+  titre("AVANT CHAQUE SORTIE");
+  const preps = idsPreparation().map(routineParId).filter(Boolean);
+  if (!preps.length) carte("·", "Aucune routine", "Coche « Avant chaque sortie » sur une routine pour qu'elle se place toute seule.");
+  preps.forEach(r => carte(r.emoji, r.nom, "Se place toute seule 30 min avant chaque sortie. Pas de sortie, pas de préparation."));
+  titre("ACTIVITÉS QUI REVIENNENT");
+  const recurrences = chargerRecurrences();
+  const ids = Object.keys(recurrences).filter(id => aventureParId(id))
+    .sort((x, y) => (recurrences[x].heure || "") < (recurrences[y].heure || "") ? -1 : 1);
+  if (!ids.length) carte("·", "Aucune pour l'instant", "Une activité revient quand sa fiche a des jours cochés.");
+  ids.forEach(id => {
+    const a = aventureParId(id);
+    const r = recurrences[id];
+    const sous = etiquetteRecurrence(r)
+      + (r.rythme ? " · prochaine : " + dateCourte(prochaineFoisActivite(r)) : "");
+    const c = carte(a.emoji, a.lieu, sous, r.heure);
+    c.onclick = () => ouvrirFicheActivite(id, "trame");
+  });
+  return bloc;
+}
+
 // En tête d'un jour de la semaine type : les onglets du Planning et les
 // sept jours ; masqué pour aujourd'hui et pour un jour à venir.
-function construireEnteteSemaine(jourSemaine) {
-  document.getElementById("journee-entete-semaine").classList.toggle("hidden", !jourSemaine);
-  if (!jourSemaine) return;
+function construireEnteteSemaine(jourSemaine, modeTrame) {
+  document.getElementById("journee-entete-semaine").classList.toggle("hidden", !jourSemaine && !modeTrame);
+  document.querySelector("#journee-entete-semaine .onglet-planning.actif").textContent = modeTrame ? "Journée type" : "Semaine type";
   const puces = document.getElementById("journee-puces-jours");
   puces.innerHTML = "";
+  if (modeTrame) {
+    document.getElementById("journee-titre-jour").textContent = "LA TRAME · TOUS LES JOURS";
+    return;
+  }
+  if (!jourSemaine) return;
   NOMS_JOURS.forEach((nom, i) => {
     const b = document.createElement("button");
     b.type = "button";
@@ -2701,11 +2946,15 @@ function construireAjoutPlanning(planning) {
   bloc.appendChild(label);
 
   const dejaLa = new Set(planning.map(it => it.type + ":" + it.id));
+  // La trame n'a pas d'activité (elles reviennent par leur fiche) ni de
+  // routine « avant chaque sortie ».
+  const modeTrame = !planningCibleEstAujourdhui() && !!planningCible.trame;
+  if (modeTrame) idsPreparation().forEach(id => dejaLa.add("routine:" + id));
   const candidats = [
     ...toutesLesRoutines().map(r => ({ type: "routine", id: r.id, emoji: r.emoji, nom: r.nom })),
     ...toutesLesAventures().map(a => ({ type: "aventure", id: a.id, emoji: a.emoji, nom: a.lieu })),
     ...REPAS.map(r => ({ type: "repas", id: r.id, emoji: r.emoji, nom: r.nom })),
-  ].filter(c => !dejaLa.has(c.type + ":" + c.id));
+  ].filter(c => !dejaLa.has(c.type + ":" + c.id) && !(modeTrame && c.type === "aventure"));
 
   if (candidats.length === 0) {
     const vide = document.createElement("div");
@@ -3054,11 +3303,15 @@ function construireAjoutTexteLibre() {
 const JOURS_PLANNING_FUTUR = 14;
 // Onglet affiché et jour de la semaine type, gardés d'une visite à l'autre
 // (on revient d'un jour modifié sur l'onglet d'où on l'a ouvert).
-let ongletPlanning = "semaine";
+let ongletPlanning = "jours";
 let jourSemainePlanning = null;
 
 function ouvrirPlanning() {
-  if (ongletPlanning === "semaine") { ouvrirJourSemaineType(jourSemainePlanning || jourSemaineDe(cleJour())); return; }
+  if (ongletPlanning === "semaine") {
+    if (!trameActive()) { ouvrirApercuTrame(); return; }
+    ouvrirJourneeType();
+    return;
+  }
   construireParentPlanningJournees();
   afficherEcran("screen-parent-planning-journees");
 }
@@ -3071,6 +3324,14 @@ function construireParentPlanningJournees() {
   });
   const liste = document.getElementById("parent-planning-journees-liste");
   liste.innerHTML = "";
+  if (!trameActive()) {
+    const invitation = document.createElement("button");
+    invitation.type = "button";
+    invitation.className = "carte-prochain-jour modifie";
+    invitation.innerHTML = `<span class="carte-prochain-jour-nom">✨ Ta nouvelle journée type</span><div class="carte-prochain-jour-change">Une seule journée pour tous les jours : regarde l'aperçu avant de passer.</div>`;
+    invitation.onclick = ouvrirApercuTrame;
+    liste.appendChild(invitation);
+  }
   // Une carte par jour : ce qu'il contient et, s'il a été modifié à la
   // main, ce qui change par rapport à son jour habituel.
   const ajouterCarte = ({ nom, items, badge, classe, changements, ouvrir }) => {
@@ -3122,11 +3383,14 @@ function construireParentPlanningJournees() {
       titre.textContent = "Semaine du " + dateDeCle(lundi).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
       liste.appendChild(titre);
     }
-    const habituel = planningParDefaut(dateKey);
-    const modifie = Array.isArray(futur[dateKey]) ? futur[dateKey] : null;
+    const trame = trameActive();
+    const habituel = trame ? planningHabituel(dateKey) : planningParDefaut(dateKey);
+    const modifie = trame ? (chargerRetouches()[dateKey] ? planningCalcule(dateKey) : null)
+      : Array.isArray(futur[dateKey]) ? futur[dateKey] : null;
     // Un jour modifié puis remis comme d'habitude ne montre plus rien de
     // différent : il redevient « comme d'hab. ».
-    const changements = modifie ? changementsDuJour(differencesJour(modifie, habituel)) : [];
+    const sansAuto = l => l.filter(it => !it.auto);
+    const changements = modifie ? changementsDuJour(differencesJour(sansAuto(modifie), sansAuto(habituel))) : [];
     ajouterCarte({
       nom: dateCourte(dateKey), items: modifie || habituel, changements,
       badge: changements.length ? "modifié" : "comme d'hab.", classe: changements.length ? "modifie" : "",
@@ -3168,6 +3432,136 @@ function ouvrirJourneeFuture(dateKey) {
   journeeEnEdition = true;
   construireJournee();
   afficherEcran("screen-journee");
+}
+
+function ouvrirJourneeType() {
+  ongletPlanning = "semaine";
+  planningCible = { trame: true };
+  journeeEnEdition = true;
+  construireJournee();
+  afficherEcran("screen-journee");
+}
+
+// Aperçu de la bascule (une fois, par appareil) : rien n'est écrit avant
+// « C'est bon ✓ » ; d'ici là, la semaine type continue de servir.
+let apercuTrame = null;
+function ouvrirApercuTrame() {
+  let st = null;
+  try { st = JSON.parse(localStorage.getItem(cle("semaine_type"))); } catch (e) {}
+  if (!st || !Array.isArray(st["1"])) st = creerSemaineType(journeeTypeHistorique());
+  const preps = idsPreparation();
+  const futur = chargerPlanningFutur();
+  const reference = dateDeCle(cleJour());
+  Object.keys(futur).forEach(d => { if (dateDeCle(d) <= reference) delete futur[d]; });
+  try {
+    apercuTrame = migrerVersTrame(st, futur, preps, estItemCoucher);
+  } catch (e) {
+    // Semaine type illisible : l'aperçu repart de la journée historique.
+    apercuTrame = migrerVersTrame(creerSemaineType(journeeTypeHistorique()), {}, preps, estItemCoucher);
+  }
+  apercuTrame.futur = futur;
+  construireApercuTrame();
+  afficherEcran("screen-parent-apercu-trame");
+}
+
+function construireApercuTrame() {
+  const m = apercuTrame;
+  const conteneur = document.getElementById("parent-apercu-trame-contenu");
+  conteneur.replaceChildren();
+  const bloc = (classe, html) => { const d = document.createElement("div"); d.className = classe; d.innerHTML = html; conteneur.appendChild(d); return d; };
+  const titre = texte => bloc("groupe-journee-titre groupe-parent-titre", "").textContent = texte;
+  bloc("info-quand", "Le planning passe à une seule journée pour tous les jours. Voici ce que l'app a repris de ta semaine type. Rien ne change tant que tu n'as pas appuyé sur « C'est bon ✓ ».");
+  titre("LA TRAME (REPRISE DU LUNDI)");
+  m.trame.forEach(it => {
+    const lib = libelleItemPlanning(it);
+    if (!lib) return;
+    const l = bloc("carte-routine parent-chemin-ligne", "");
+    l.textContent = lib.emoji + " " + lib.nom + (it.heure ? " · " + it.heure : "");
+  });
+  idsPreparation().forEach(id => {
+    const r = routineParId(id);
+    if (r) bloc("carte-routine parent-chemin-ligne", "").textContent = r.emoji + " " + r.nom + " · avant chaque sortie";
+  });
+  const ids = Object.keys(m.recurrences);
+  if (ids.length) titre("ACTIVITÉS QUI REVIENNENT");
+  ids.forEach(id => {
+    const a = aventureParId(id);
+    if (!a) return;
+    const r = m.recurrences[id];
+    const choisie = m.aRegarder.find(x => x.genre === "heureChoisie" && x.item.id === id);
+    const l = bloc("carte-routine parent-chemin-ligne", "");
+    const nom = document.createElement("div");
+    nom.className = "carte-routine-nom";
+    nom.textContent = a.emoji + " " + a.lieu + " · " + etiquetteRecurrence(r);
+    if (choisie) {
+      const sous = document.createElement("div");
+      sous.className = "carte-parent-soustitre";
+      sous.textContent = choisie.detail.startsWith("pas d'heure") ? "Elle n'avait pas d'heure : " + r.heure + " choisie d'office" : "Son heure changeait selon le jour : " + r.heure + " gardée";
+      nom.appendChild(sous);
+    }
+    const heure = document.createElement("input");
+    heure.type = "time";
+    heure.className = "input-heure-journee";
+    heure.value = r.heure;
+    heure.setAttribute("aria-label", "Heure de « " + a.lieu + " »");
+    heure.onchange = () => { if (heure.value) r.heure = heure.value; else heure.value = r.heure; };
+    l.append(nom, heure);
+  });
+  const aRegarder = m.aRegarder.filter(x => x.genre !== "heureChoisie");
+  if (aRegarder.length) titre("À REGARDER");
+  aRegarder.forEach(x => {
+    const lib = libelleItemPlanning(x.item);
+    const nom = x.item.type === "note" ? "L'info « " + x.item.texte + " »" : lib ? lib.emoji + " " + lib.nom : "Un élément";
+    bloc("info-quand", "").textContent = x.genre === "certainsJours"
+      ? nom + " n'était pas tous les jours. Il n'est plus dans la trame : remets-le sur les jours voulus si besoin."
+      : nom + " était à " + (x.item.heure || "une autre heure") + " le " + x.detail.split(" ")[0] + ". La trame garde l'heure du lundi tous les jours.";
+  });
+  const boutons = document.createElement("div");
+  boutons.className = "boutons-apercu-trame";
+  const plusTard = document.createElement("button");
+  plusTard.type = "button";
+  plusTard.className = "btn-secondaire";
+  plusTard.textContent = "Pas maintenant";
+  plusTard.onclick = () => { apercuTrame = null; ongletPlanning = "jours"; ouvrirPlanning(); };
+  const ok = document.createElement("button");
+  ok.type = "button";
+  ok.className = "btn-continuer";
+  ok.textContent = "C'est bon ✓";
+  ok.onclick = validerApercuTrame;
+  boutons.append(plusTard, ok);
+  conteneur.appendChild(boutons);
+  // Avant la bascule, l'ancienne semaine type reste modifiable.
+  const ancienne = document.createElement("button");
+  ancienne.type = "button";
+  ancienne.className = "btn-secondaire";
+  ancienne.textContent = "Modifier l'ancienne semaine type";
+  ancienne.onclick = () => { apercuTrame = null; ouvrirJourSemaineType(jourSemaineDe(cleJour())); };
+  conteneur.appendChild(ancienne);
+}
+
+// Les heures retouchées dans l'aperçu changent le jour calculé : les
+// retouches sont recalculées juste avant d'écrire.
+function validerApercuTrame() {
+  const m = apercuTrame;
+  try {
+    const ancienne = localStorage.getItem(cle("semaine_type"));
+    if (ancienne !== null) localStorage.setItem(cle("semaine_type_avant_trame"), ancienne);
+    const futur = localStorage.getItem(cle("planning_futur"));
+    if (futur !== null) localStorage.setItem(cle("planning_futur_avant_trame"), futur);
+  } catch (e) {}
+  const preps = idsPreparation();
+  const retouches = {};
+  Object.keys(m.futur).forEach(date => {
+    const jour = (m.futur[date] || []).filter(it => !(it.type === "routine" && preps.includes(it.id)));
+    const r = retouchesDepuis(jour, jourDeBase(m.trame, m.recurrences, date, estItemCoucher));
+    if (!retouchesVides(r)) retouches[date] = r;
+  });
+  sauverTrame(m.trame);
+  sauverRecurrences(m.recurrences);
+  sauverRetouches(retouches);
+  try { localStorage.setItem(cle("trame_validee"), "1"); } catch (e) {}
+  apercuTrame = null;
+  ouvrirJourneeType();
 }
 
 function ouvrirJourSemaineType(jour) {
@@ -4560,7 +4954,7 @@ function construireEspaceParent() {
         {
           emoji: "🗓️", titre: "Planning",
           soustitre: "La semaine type, et les deux semaines à venir",
-          action: () => { ouvrirPlanning(); },
+          action: () => { ongletPlanning = "jours"; ouvrirPlanning(); },
         },
         {
           emoji: "🔁", titre: "Relancer une routine",
@@ -4584,9 +4978,10 @@ function construireEspaceParent() {
       options: [
         {
           emoji: "🏆", titre: "Chemin et récompenses",
-          soustitre: aDonner().length
-            ? "🎁 " + aDonner().length + (aDonner().length > 1 ? " récompenses à donner" : " récompense à donner")
-            : "La jauge, le chemin de pièces et ses récompenses",
+          soustitre: [
+            cheminTermine(chargerChemin()) ? "🏁 Chemin terminé : à préparer" : "",
+            aDonner().length ? "🎁 " + aDonner().length + (aDonner().length > 1 ? " récompenses à donner" : " récompense à donner") : "",
+          ].filter(Boolean).join(" · ") || "La jauge, le chemin de pièces et ses récompenses",
           action: () => { construireParentChemin(); afficherEcran("screen-parent-chemin"); },
         },
       ],
@@ -4661,9 +5056,12 @@ function aDonner() {
   try { return chargerChemin().atteintes.filter(a => !a.donneeLe); } catch (e) { return []; }
 }
 
-// Petit point sur ⚙️ tant qu'une récompense attend d'être donnée.
+// Petit point sur ⚙️ tant qu'une récompense attend d'être donnée ou que le chemin est au bout.
 function majBadgeEspaceParent() {
-  try { document.getElementById("btn-espace-parent").classList.toggle("a-donner", aDonner().length > 0); } catch (e) {}
+  try {
+    const termine = (() => { try { return cheminTermine(chargerChemin()); } catch (e) { return false; } })();
+    document.getElementById("btn-espace-parent").classList.toggle("a-donner", aDonner().length > 0 || termine);
+  } catch (e) {}
 }
 
 let recompenseEnEdition = null;
@@ -4676,6 +5074,22 @@ function construireParentChemin() {
   const titre = (texte) => { const t = document.createElement("div"); t.className = "groupe-journee-titre groupe-parent-titre"; t.textContent = texte; conteneur.appendChild(t); };
   const ligne = (html) => { const l = document.createElement("div"); l.className = "carte-routine parent-chemin-ligne"; l.innerHTML = html; conteneur.appendChild(l); return l; };
 
+  if (cheminTermine(chemin)) {
+    const l = ligne(`<div class="carte-routine-nom">🏁 Le chemin est terminé<div class="carte-parent-soustitre">Préparez le suivant : les pièces gagnées entre-temps l'attendent.</div></div>`);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn-continuer";
+    b.textContent = "Préparer un nouveau chemin";
+    b.onclick = () => {
+      const c = chargerChemin();
+      c.archives.push({ termineLe: cleJour(), cases: c.cases, recompenses: c.recompenses });
+      c.posees = 0;
+      sauverChemin(c);
+      majBadgeEspaceParent();
+      construireParentChemin();
+    };
+    l.appendChild(b);
+  }
   titre("À DONNER");
   const dus = chemin.atteintes.map((a, i) => ({ a, i })).filter(x => !x.a.donneeLe);
   if (!dus.length) { const v = document.createElement("div"); v.className = "recompenses-vide"; v.textContent = "Rien à donner pour l'instant."; conteneur.appendChild(v); }
@@ -4690,21 +5104,6 @@ function construireParentChemin() {
   });
 
   titre("LE CHEMIN");
-  if (chemin.posees >= chemin.cases) {
-    const l = ligne(`<div class="carte-routine-nom">🏁 Le chemin est terminé<div class="carte-parent-soustitre">Préparez le suivant : les pièces gagnées entre-temps l'attendent.</div></div>`);
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "btn-secondaire";
-    b.textContent = "Nouveau chemin";
-    b.onclick = () => {
-      const c = chargerChemin();
-      c.archives.push({ termineLe: cleJour(), cases: c.cases, recompenses: c.recompenses });
-      c.posees = 0;
-      sauverChemin(c);
-      construireParentChemin();
-    };
-    l.appendChild(b);
-  }
   conteneur.appendChild(compteurChemin("⭐ Étoiles pour une pièce", chemin.etoilesParPiece, 5, 40, changerEtoilesParPiece));
   conteneur.appendChild(compteurChemin("🪜 Cases sur le chemin", chemin.cases, Math.max(5, chemin.posees), 30, changerCasesChemin));
 
@@ -5151,9 +5550,8 @@ function demarrerChangementCode() {
 function construireParentActivites() {
   const liste = document.getElementById("parent-activites-liste");
   liste.innerHTML = "";
-  const semaineType = chargerSemaineType();
   toutesLesAventures().forEach(a => {
-    const q = quandDeLActivite(semaineType, a.id);
+    const q = quandActivite(a.id);
     const carte = document.createElement("div");
     carte.className = "carte-routine carte-parent";
     const nom = document.createElement("div");
@@ -5194,7 +5592,7 @@ function natureDeLActivite(a) {
 }
 
 function ouvrirFicheActivite(id, depuisJour) {
-  const avant = quandDeLActivite(chargerSemaineType(), id);
+  const avant = quandActivite(id);
   ficheActivite = {
     id, depuisJour: depuisJour || null, avant,
     jours: [...avant.jours], heure: avant.heure || "",
@@ -5304,7 +5702,12 @@ function construireFicheActivite() {
   heure.className = "input-heure-quand";
   heure.value = f.heure;
   heure.setAttribute("aria-label", "Heure");
-  champ("À quelle heure (facultatif)" + (f.avant.selonLeJour && !f.heure ? " — selon le jour" : "")).appendChild(heure);
+  const champHeure = champ(trameActive() ? "À quelle heure" : "À quelle heure (facultatif)" + (f.avant.selonLeJour && !f.heure ? " — selon le jour" : ""));
+  champHeure.appendChild(heure);
+  const erreurHeure = document.createElement("div");
+  erreurHeure.className = "texte-erreur";
+  erreurHeure.id = "fiche-erreur-heure";
+  champHeure.appendChild(erreurHeure);
 
   champ("À quel rythme").appendChild(segment([["semaine", "Chaque semaine"], ["deux", "Une semaine sur deux"]], f.rythme, v => { f.rythme = v; }));
 
@@ -5324,7 +5727,9 @@ function construireFicheActivite() {
       const date = document.createElement("span");
       date.textContent = dateCourte(c);
       const marque = document.createElement("span");
-      marque.textContent = oui ? "✓ oui" : "pas cette fois";
+      const retouche = trameActive() && (chargerRetouches()[c] || {}).heures;
+      const heureCeJour = retouche ? Object.keys(retouche).filter(ref => ref.startsWith("aventure:" + f.id + "#")).map(ref => retouche[ref]).find(Boolean) : null;
+      marque.textContent = oui ? (heureCeJour ? "✓ oui · " + heureCeJour + " ce jour-là" : "✓ oui") : "pas cette fois";
       ligne.append(date, marque);
       calendrier.appendChild(ligne);
     });
@@ -5343,7 +5748,7 @@ function construireFicheActivite() {
   const infos = [];
   if (concernes.has(jourSemaineDe(cleJour()))) infos.push("Aujourd'hui est déjà préparé : il ne change pas.");
   const aujourdhui = dateDeCle(cleJour());
-  Object.keys(chargerPlanningFutur())
+  if (!trameActive()) Object.keys(chargerPlanningFutur())
     .filter(c => dateDeCle(c) > aujourdhui && concernes.has(jourSemaineDe(c)))
     .sort((x, y) => dateDeCle(x) - dateDeCle(y))
     .forEach(c => infos.push(dateMoyenne(c) + " a été modifié à la main : il garde son programme."));
@@ -5363,6 +5768,20 @@ function construireFicheActivite() {
 }
 
 function enregistrerFicheActivite() {
+  if (trameActive()) {
+    const q = quandDeLaFiche();
+    if (q.jours.length && !q.heure) {
+      const erreur = document.getElementById("fiche-erreur-heure");
+      if (erreur) erreur.textContent = "Choisis une heure : l'activité se place à cette heure-là dans la journée.";
+      return;
+    }
+    const recurrences = chargerRecurrences();
+    if (q.jours.length) recurrences[ficheActivite.id] = { jours: q.jours, heure: q.heure, rythme: q.rythme };
+    else delete recurrences[ficheActivite.id];
+    sauverRecurrences(recurrences);
+    quitterFicheActivite();
+    return;
+  }
   sauverSemaineType(appliquerQuand(chargerSemaineType(), ficheActivite.id, quandDeLaFiche(), estItemCoucher));
   quitterFicheActivite();
 }
@@ -5370,6 +5789,7 @@ function enregistrerFicheActivite() {
 function quitterFicheActivite() {
   const depuisJour = ficheActivite && ficheActivite.depuisJour;
   ficheActivite = null;
+  if (depuisJour === "trame") { ouvrirJourneeType(); return; }
   if (depuisJour) { ouvrirJourSemaineType(depuisJour); return; }
   construireParentActivites();
   afficherEcran("screen-parent-activites");
@@ -5867,6 +6287,7 @@ function ouvrirNouvelleRoutine() {
   afficherChampsMinuteurGlobal(false);
   choisirStyleMinuteur("jauge");
   document.getElementById("nr-mots-cles").value = "";
+  document.getElementById("nr-avant-sortie").checked = false;
   document.getElementById("nr-erreur").textContent = "";
   emojiChoisiRoutine = EMOJI_ROUTINE[0];
   construireDeclencheurEmoji("nr-emoji-trigger", emojiChoisiRoutine);
@@ -5906,6 +6327,7 @@ function ouvrirEditionRoutine(id) {
   afficherChampsMinuteurGlobal(!!r.dureeGlobale);
   choisirStyleMinuteur(r.styleMinuteur || "jauge");
   document.getElementById("nr-mots-cles").value = (r.motsCles || []).join(", ");
+  document.getElementById("nr-avant-sortie").checked = idsPreparation().includes(r.id);
   document.getElementById("nr-erreur").textContent = "";
   emojiChoisiRoutine = r.emoji;
   construireDeclencheurEmoji("nr-emoji-trigger", emojiChoisiRoutine);
@@ -5986,6 +6408,18 @@ function creerNouvelleRoutine() {
     if (motsCles) maj.motsCles = motsCles.split(",").map(m => m.trim()).filter(Boolean); else delete maj.motsCles;
     if (globalMinutes) { maj.dureeGlobale = Math.max(1, Math.round(parseFloat(globalMinutes) * 60)); maj.alertesGlobales = globalAlertes; }
     else { delete maj.dureeGlobale; delete maj.alertesGlobales; }
+    const avantSortie = document.getElementById("nr-avant-sortie").checked;
+    const etaitAvantSortie = idsPreparation().includes(maj.id);
+    maj.avantChaqueSortie = avantSortie;
+    // Cochée : elle quitte la trame ; décochée : elle y revient avant le coucher.
+    if (trameActive() && avantSortie !== etaitAvantSortie) {
+      const trame = chargerTrame().filter(it => !(it.type === "routine" && it.id === maj.id));
+      if (!avantSortie) {
+        const pos = trame.findIndex(estItemCoucher);
+        trame.splice(pos === -1 ? trame.length : pos, 0, { type: "routine", id: maj.id });
+      }
+      sauverTrame(trame);
+    }
 
     const perso = chargerRoutinesPerso();
     const pos = perso.findIndex(x => x.id === maj.id);
@@ -6010,6 +6444,7 @@ function creerNouvelleRoutine() {
   };
   if (entourageChoisiRoutine.length) nouvelle.entourageIds = [...entourageChoisiRoutine];
   if (motsCles) nouvelle.motsCles = motsCles.split(",").map(m => m.trim()).filter(Boolean);
+  nouvelle.avantChaqueSortie = document.getElementById("nr-avant-sortie").checked;
   if (globalMinutes) { nouvelle.dureeGlobale = Math.max(1, Math.round(parseFloat(globalMinutes) * 60)); nouvelle.alertesGlobales = globalAlertes; }
 
   const perso = chargerRoutinesPerso();
@@ -6023,10 +6458,23 @@ function creerNouvelleRoutine() {
   // semaine type, où elle est ajoutée aux 7 jours.
   const etat = chargerEtat();
   etat.routines[nouvelle.id] = { fait: [], valide: false };
-  const posCoucher = etat.planning.findIndex(estItemCoucher);
-  etat.planning.splice(posCoucher === -1 ? etat.planning.length : posCoucher, 0, { type: "routine", id: nouvelle.id });
+  if (nouvelle.avantChaqueSortie && jourParTrame(etat)) {
+    etat.planning = resynchroniserPreparations(etat.planning, idsPreparation(), estSortieListe, []);
+  } else {
+    const posCoucher = etat.planning.findIndex(estItemCoucher);
+    etat.planning.splice(posCoucher === -1 ? etat.planning.length : posCoucher, 0, { type: "routine", id: nouvelle.id });
+  }
   sauverEtat(etat);
-  sauverSemaineType(ajouterAuxSeptJours(chargerSemaineType(), { type: "routine", id: nouvelle.id }, estItemCoucher));
+  if (trameActive()) {
+    if (!nouvelle.avantChaqueSortie) {
+      const trame = chargerTrame();
+      const pos = trame.findIndex(estItemCoucher);
+      trame.splice(pos === -1 ? trame.length : pos, 0, { type: "routine", id: nouvelle.id });
+      sauverTrame(trame);
+    }
+  } else {
+    sauverSemaineType(ajouterAuxSeptJours(chargerSemaineType(), { type: "routine", id: nouvelle.id }, estItemCoucher));
+  }
 
   dire("Nouvelle routine créée : " + nom + ".");
   construireRoutinesCatalogue();
@@ -7174,7 +7622,7 @@ document.getElementById("btn-retour-menu").onclick = construireMenu;
 document.getElementById("btn-retour-menu-journee").onclick = () => {
   ajoutEnLigne = null;
   if (planningCibleEstAujourdhui()) { construireMenu(); return; }
-  if (planningCible.jourSemaine) { construireEspaceParent(); afficherEcran("screen-parent"); return; }
+  if (planningCible.jourSemaine || planningCible.trame) { construireEspaceParent(); afficherEcran("screen-parent"); return; }
   construireParentPlanningJournees();
   afficherEcran("screen-parent-planning-journees");
 };
@@ -7223,6 +7671,7 @@ document.getElementById("btn-retour-parent-planning-journees").onclick = () => {
 document.querySelectorAll("[data-onglet]").forEach(b => { b.onclick = () => ouvrirOnglet(b.dataset.onglet); });
 document.getElementById("btn-onglet-semaine").onclick = () => { ongletPlanning = "semaine"; ouvrirPlanning(); };
 document.getElementById("btn-onglet-jours-semaine").onclick = () => { ongletPlanning = "jours"; ouvrirPlanning(); };
+document.getElementById("btn-retour-apercu-trame").onclick = () => { apercuTrame = null; ongletPlanning = "jours"; ouvrirPlanning(); };
 document.getElementById("btn-onglet-jours").onclick = () => { ongletPlanning = "jours"; construireParentPlanningJournees(); };
 document.getElementById("np-emoji-trigger").onclick = () =>
   ouvrirSelecteurEmoji(EMOJI_PERSONNE, emojiChoisiPersonne, (e) => { emojiChoisiPersonne = e; construireDeclencheurEmoji("np-emoji-trigger", e); });

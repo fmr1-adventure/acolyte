@@ -106,11 +106,16 @@ function estimationRythme(chemin, etoilesParJour) {
 // Étoiles de la journée pas encore mises de côté pour le lendemain matin :
 // `etat.etoilesMisesDeCote` retient combien l'ont déjà été (coucher validé
 // deux fois, puis changement de jour), pour ne jamais en compter deux fois.
+// Le chemin est au bout : un parent doit en préparer un nouveau.
+function cheminTermine(chemin) {
+  return chemin.posees >= chemin.cases;
+}
+
 function etoilesAMettreDeCote(etat) {
   const deja = typeof etat.etoilesMisesDeCote === "number" ? etat.etoilesMisesDeCote : 0;
   return Math.max(0, (etat.etoiles || 0) - deja);
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { SONS_CHEMIN, CHEMIN_DEFAUT, normaliserChemin, verserEtoiles, decouverteDisponible, recompenseDeLaCase, prochaineRecompense, phraseChemin, estimationRythme, etoilesAMettreDeCote };
+  module.exports = { SONS_CHEMIN, CHEMIN_DEFAUT, normaliserChemin, verserEtoiles, decouverteDisponible, recompenseDeLaCase, prochaineRecompense, phraseChemin, estimationRythme, etoilesAMettreDeCote, cheminTermine };
 }

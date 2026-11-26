@@ -60,7 +60,8 @@ Détail technique : [`app/README.md`](app/README.md). En bref :
   étoiles du jour ; elles remplissent le lendemain matin, à 8 h 30, une
   jauge qui donne une pièce toutes les 20 étoiles ; l'enfant pose ses pièces à la
   main sur un chemin bordé de récompenses, que les parents règlent et
-  marquent « données ». La pièce Acolyte est un dessin original en pixel art.
+  marquent « données ». Un chemin terminé s'annonce dans l'espace parent,
+  qui en prépare un nouveau. La pièce Acolyte est un dessin original en pixel art.
 - **Activités à la maison** (lecture, temps calme...) : une consigne dite
   par l'acolyte, l'endroit, un minuteur facultatif.
 - **Infos et moments au choix** : « Maman vient te chercher » se lit
@@ -71,21 +72,25 @@ Détail technique : [`app/README.md`](app/README.md). En bref :
   au-dessus de la prochaine sortie (« On part à l'aventure ! », dès que
   l'enfant est prêt), puis trajet et arrivée, avec un déroulé à part
   pour les séances (la praticienne démarre la séance et laisse une note
-  réservée aux parents).
+  réservée aux parents). « Se préparer à partir » se place toute seule
+  30 minutes avant chaque sortie et commence par « es-tu toujours
+  habillé ? » ; on ne part pas tant que la préparation de cette sortie
+  n'est pas faite.
 - **Préparer une journée** (côté parents) : réordonner en faisant glisser
   les éléments (au doigt ou à la souris, l'emplacement d'arrivée est
   montré), ajouter, retirer ou sauter un élément, ajout rapide par phrase
   tapée ou dictée.
-- **Semaine type** : un modèle pour chaque jour de la semaine, d'où part
-  chaque journée, montré jour par jour. Les exceptions se règlent sur les
-  deux semaines à venir, où chaque jour dit ce qu'il contient et ce qui
-  change (« + Anniversaire, 18:00 », « − La piscine »). Une sortie ou une
-  séance se crée directement depuis le jour qu'on prépare, comme une
-  activité à la maison.
+- **Journée type** : une seule journée pour tous les jours (routines et
+  repas), où les activités qui reviennent se placent toutes seules à leur
+  heure. Les exceptions se règlent sur les deux semaines à venir, où
+  chaque jour dit ce qu'il contient et ce qui change (« + Anniversaire,
+  18:00 », « − La piscine ») et ne garde que ces différences : il suit
+  ensuite les changements de la journée type. Une sortie ou une séance se
+  crée directement depuis le jour qu'on prépare, comme une activité à la
+  maison.
 - **Quand une activité revient** : sa fiche règle ses jours, son heure et
   son rythme, **chaque semaine** ou **une semaine sur deux** (avec la
-  première fois et les prochaines dates à vérifier d'un coup d'œil) ;
-  l'app la place toute seule dans la semaine type, à son heure.
+  première fois et les prochaines dates à vérifier d'un coup d'œil).
 - **Espace parent** (code), en cinq entrées : le planning, relancer une
   routine, la bibliothèque (activités, routines, entourage, en onglets),
   le chemin et les récompenses (avec ce qui est à donner), les journées et
@@ -161,6 +166,8 @@ acolyte/
 │   ├── index.html
 │   ├── styles.css
 │   ├── app.js
+│   ├── semaine.js, trame.js,     logique pure du planning (semaine type, journée type),
+│   │   journee.js, recompenses.js   de la liste du jour et des récompenses, testée par tests/
 │   ├── sw.js                     service worker : fonctionnement hors-ligne
 │   ├── manifest.json             installation sur l'écran d'accueil
 │   └── assets/
@@ -171,6 +178,7 @@ acolyte/
 │   ├── design-handoff/           référence de design reçue (figée, à lire avant toute décision de flux/UI)
 │   ├── produit/                  décisions produit (concept, parcours, modèle de données) + fonctionnalites.md (vue d'ensemble tenue à jour)
 │   └── legacy/                   tout premier prototype (prénoms fictifs), conservé pour mémoire
+├── tests/                        tests sans navigateur : node --test tests/*.test.js
 ├── scripts/                      génération procédurale + extraction de sprites (Python/Pillow)
 └── assets/
     └── generated/                sorties des scripts (sprites, aperçus) — pas de travail manuel dedans
@@ -245,7 +253,7 @@ enfants :
    personnalise ensuite : les tâches de chaque routine (et leur
    minuteur éventuel), les activités/sorties (dont une visite chez une
    praticienne, si besoin — "+ Nouvelle activité"), l'entourage
-   ("+ Nouvelle personne"), la semaine type et les prochains jours
+   ("+ Nouvelle personne"), la journée type et les prochains jours
    ("Planning"), ou ajoute un 2ᵉ enfant
    sur le même appareil ("Cet appareil" → "+ Nouvel enfant") si jamais
    deux enfants partagent exceptionnellement une tablette.

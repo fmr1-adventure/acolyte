@@ -306,3 +306,13 @@ test("une routine en retard n'est pas doublée par la suivante à son heure", ()
   assert.equal(r.maintenant, 0);
   assert.deepEqual(r.statuts, ["maintenant", "apres", "plus-tard"]);
 });
+
+test("indexAMarquer : la deuxième occurrence, et à partir d'un indice", () => {
+  const p = [
+    { type: "routine", id: "partir", fait: true },
+    { type: "aventure", id: "ecole" },
+    { type: "routine", id: "partir", auto: true },
+  ];
+  assert.equal(J.indexAMarquer(p, "routine", "partir"), 2);
+  assert.equal(J.indexAMarquer(p, "routine", "partir", 3), -1);
+});

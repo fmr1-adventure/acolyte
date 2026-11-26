@@ -672,6 +672,21 @@ le mécanisme principal.
   `migrerActivitesDatees`, `NOMS_JOURS`), chargée avant `app.js` et
   testée sans navigateur : `node --test tests/*.test.js` depuis la racine
   du dépôt (Node 18 ou plus récent).
+- `trame.js` — logique pure de la **trame de journée** (chargée après
+  `semaine.js`, testée par `tests/trame.test.js`) : `jourDeBase` (trame +
+  activités du jour), `retouchesDepuis`/`appliquerRetouches` (un jour à
+  venir ne garde que ses différences, éléments désignés par
+  `cleComparaison#rang`), `placerPreparations`/`resynchroniserPreparations`
+  (routines « avant chaque sortie », items `auto: true, pour: <ref sortie>`),
+  `migrerVersTrame` (reprise de la semaine type).
+- Stockage de la trame (`app.js`, actif quand `cle("trame_validee") === "1"`,
+  après l'aperçu) : `cle("trame")` (items), `cle("recurrences")`
+  (`{ id: { jours, heure, rythme } }`), `cle("retouches")` (`{ date:
+  { ajouts, retraits, heures, deplaces, preparationsRetirees } }`).
+  `planningCalcule(date)` donne un jour ; l'ancienne semaine type et le
+  carnet sont gardés sous `semaine_type_avant_trame` et
+  `planning_futur_avant_trame`. Avant la bascule, `semaine_type` et
+  `planning_futur` servent comme avant.
 - `journee.js` — logique pure de la **liste du jour** (`statutsJournee`,
   `phrasesJournee`, `phraseMaintenant`, `indexAMarquer`), chargée avant
   `app.js`, testée par `tests/journee.test.js` (même commande).

@@ -824,6 +824,8 @@ html { font-size: clamp(16px, 1.6vw + 12px, 19px); }
 /* Aujourd'hui seulement : ce qui est fait (✓) et ce qu'un parent a sauté. */
 .badge-fait { font-size: 20px; font-weight: 800; color: var(--accent); flex-shrink: 0; }
 .ligne-journee.item-passe { opacity: .45; }
+/* Jour à venir : ce qui diffère du jour habituel. */
+.ligne-journee.item-retouche { border-color: var(--accent); }
 .ligne-journee.item-passe .texte-journee > span:first-child { text-decoration: line-through; }
 
 /* Mode édition (protégé par le code parent, cf. app.js) : petits
@@ -1011,6 +1013,14 @@ html { font-size: clamp(16px, 1.6vw + 12px, 19px); }
 .reglages-parent .btn-secondaire { flex: 1; margin: 0; }
 
 /* ---------- Fiche d'une activité : quand elle revient ---------- */
+#parent-apercu-trame-contenu { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; flex: 1; min-height: 0; padding-bottom: 24px; }
+.boutons-apercu-trame { display: flex; gap: 12px; }
+/* « Avant de partir : es-tu toujours habillé ? », dans la carte elle-même. */
+.question-habille { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; padding: 14px; background: var(--bg); border: 2px solid var(--surface-high); }
+.question-habille-texte { background: none; border: none; color: inherit; font: inherit; font-size: 19px; font-weight: 700; text-align: left; padding: 0; }
+.question-habille-boutons { display: flex; gap: 10px; flex-wrap: wrap; }
+.question-habille-boutons > button { flex: 1 1 200px; }
+.boutons-apercu-trame > button { flex: 1; }
 #parent-fiche-contenu { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; flex: 1; min-height: 0; padding-bottom: 24px; }
 .fiche-activite-entete {
   display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--surface-active);

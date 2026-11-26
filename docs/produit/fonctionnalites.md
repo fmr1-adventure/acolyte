@@ -282,6 +282,21 @@ deux visites chez une praticienne à la suite, sans repas ni routine
 entre les deux), le trajet qui suit la première ne raconte pas un retour
 à la maison qui n'a pas lieu : il annonce directement la sortie suivante.
 
+**Se préparer avant chaque sortie.** « Se préparer à partir » n'est pas
+une routine de tous les jours : elle se place toute seule 30 minutes
+avant chaque sortie (une seule fois quand deux sorties se suivent), et
+seulement s'il y a une sortie. Elle se voit dès le matin dans la liste,
+mais ne devient « maintenant » qu'à son heure. Elle commence par une
+question, lue à voix haute : « Avant de partir : es-tu toujours
+habillé ? ». « Oui, je suis habillé » : on continue. « Non, je me
+rhabille » : « S'habiller » revient juste avant, puis la préparation
+reprend. La deuxième préparation de la journée repart de zéro, sans
+coffre, et l'étoile déjà gagnée reste acquise. On ne part pas tant que
+la préparation de **cette** sortie n'est pas faite. Une sortie ajoutée,
+retirée ou sautée dans la journée, ou choisie dans un moment au choix,
+ajoute ou retire sa préparation aussitôt. Côté parent, n'importe quelle
+routine peut devenir « Avant chaque sortie » (une case dans sa fiche).
+
 Certaines sorties peuvent être propres à un enfant (une praticienne qu'il
 est seul à voir), d'autres communes à plusieurs — comme l'école.
 
@@ -299,7 +314,7 @@ lieu.
 ### Préparer une journée (côté parents)
 
 Depuis l'espace parent, chaque journée (aujourd'hui, un jour à venir ou
-un jour de la semaine type) s'ouvre dans le même éditeur : les routines,
+la journée type) s'ouvre dans le même éditeur : les routines,
 activités et repas dans l'ordre, avec une couleur propre à chaque nature
 — réorganiser, ajouter, retirer. Pour réorganiser, un parent attrape un
 élément par sa poignée ⠿ et le fait glisser, au doigt ou à la souris : les
@@ -330,34 +345,42 @@ chemin et les récompenses**, et **les journées et séances** (le suivi,
 en deux onglets). Les réglages, rarement utiles, sont deux petits
 boutons en bas : **code parent** et **cet appareil**.
 
-- **Préparer le planning**, en deux onglets :
-  - **Semaine type** — un modèle pour chaque jour de la semaine (le
-    lundi, le mardi...) : on y met une fois pour toutes ce qui revient
-    (l'école, une séance chez une praticienne...). L'onglet s'ouvre
-    directement sur le jour d'aujourd'hui, avec les sept jours en haut
-    pour passer de l'un à l'autre. Chaque activité y porte une étiquette
-    qui dit quand elle revient (« chaque mardi », « 1 mardi sur 2 »,
-    « tous les jours ») et, pour une activité une semaine sur deux, la
-    date de la prochaine fois. Chaque journée de l'enfant se prépare
-    toute seule à partir de son jour de la semaine type.
+- **Préparer le planning**, en deux onglets (il s'ouvre sur « Prochains
+  jours ») :
   - **Prochains jours** — aujourd'hui et les deux semaines qui suivent,
     regroupés par semaine, pour les exceptions. Chaque jour montre d'un
     coup d'œil ce qu'il contient (les icônes de ses activités, moments
     au choix et infos). Un jour qu'on modifie (une sortie en plus, un
     rendez-vous déplacé) devient « modifié » et dit ce qui change par
     rapport à d'habitude (« + Anniversaire, 18:00 », « − La piscine »,
-    ou « Ordre ou heures changés ») ; il ne bouge plus ensuite, même si
-    la semaine type change. Les autres restent « comme d'hab. ».
+    ou « Ordre ou heures changés »). Il ne garde que ces différences :
+    si la journée type ou l'heure d'une activité change ensuite, il suit
+    le changement et garde ses retouches. Les autres restent « comme
+    d'hab. ». Les préparations placées toutes seules y portent la mention
+    « automatique » et se sautent pour ce jour-là d'un appui (⏭).
+  - **Journée type** — une seule journée pour tous les jours, week-end
+    compris : les routines et les repas, avec leurs heures. Dessous, ce
+    qui s'y ajoute tout seul : les routines **« Avant chaque sortie »**,
+    et les **activités qui reviennent**, chacune avec ses jours et son
+    heure (la toucher ouvre sa fiche). Chaque journée de l'enfant se
+    prépare toute seule à partir de là. La première fois, un aperçu
+    montre ce que l'app a repris de l'ancienne semaine type (avec ce qui
+    demande un coup d'œil : un élément qui n'était pas tous les jours,
+    une heure qui changeait selon le jour) : rien ne change avant
+    « C'est bon ✓ ». D'ici là, l'ancienne semaine type reste modifiable
+    depuis l'aperçu.
 - **Quand une activité revient** — toucher une activité dans la
-  bibliothèque (ou son étiquette dans la semaine type) ouvre sa fiche :
-  on y coche ses jours, une heure si on veut, et son rythme, **chaque
+  bibliothèque (ou dans la journée type) ouvre sa fiche : on y coche
+  ses jours, **son heure** (une seule, obligatoire dès qu'un jour est
+  coché) et son rythme, **chaque
   semaine** ou **une semaine sur deux** (en choisissant la première
   fois). Les cinq prochaines dates s'affichent, marquées « oui » ou
   « pas cette fois », et une phrase résume le tout (« Un mardi sur deux
-  à 17:15. Première fois : mar. 10 nov. »). En enregistrant, l'app place
-  l'activité toute seule dans la semaine type, à son heure ; les parents
-  gardent la main sur l'ordre. Aujourd'hui, déjà préparé, et les jours
-  modifiés à la main ne changent pas : la fiche le signale. Une activité
+  à 17:15. Première fois : mar. 10 nov. »). Chaque jour concerné, l'app
+  place l'activité toute seule à son heure. Changer l'heure un jour
+  précis (dans « Prochains jours ») ne touche ni la fiche ni les autres
+  jours ; la fiche l'indique (« oui · 18:00 ce jour-là »). Aujourd'hui,
+  déjà préparé, ne change pas : la fiche le signale. Une activité
   créée depuis la bibliothèque ouvre aussitôt sa fiche.
 
   Depuis n'importe quel jour en cours de préparation, on peut créer
@@ -395,8 +418,11 @@ boutons en bas : **code parent** et **cet appareil**.
   de cases, heure de découverte des étoiles, sons doux, arcade ou coupés),
   l'état de la jauge, une estimation du rythme (« environ une pièce tous
   les 7 jours… ») et les récompenses elles-mêmes (case, pictogramme, nom).
-  Au bout du chemin, on en prépare un nouveau ; les pièces ne sont jamais
-  perdues.
+  Quand le chemin est au bout, ça se voit tout de suite : la carte de
+  l'accueil parent l'annonce (« 🏁 Chemin terminé : à préparer »), le
+  petit point s'allume sur ⚙️, et l'écran s'ouvre sur « Préparer un
+  nouveau chemin », même si toutes les récompenses n'ont pas encore été
+  données. Les pièces ne sont jamais perdues.
 - **Cet appareil** — indique quel profil cet appareil affiche, pour le
   configurer une bonne fois pour toutes, ou pour ajouter un enfant
   supplémentaire (« + Nouvel enfant », cf. "Première configuration"

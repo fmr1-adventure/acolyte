@@ -105,9 +105,10 @@ function phraseMaintenant(planning, resultat, nomDe) {
 
 // L'item à marquer fait quand une routine ou une activité se termine : le
 // premier de ce type et de cet id qui reste à faire — pour une activité,
-// un moment au choix où elle a été choisie compte aussi.
-function indexAMarquer(planning, type, id) {
-  return planning.findIndex(it => !it.fait && !it.passe
+// un moment au choix où elle a été choisie compte aussi. `depuis` : indice
+// à partir duquel chercher.
+function indexAMarquer(planning, type, id, depuis) {
+  return planning.findIndex((it, i) => i >= (depuis || 0) && !it.fait && !it.passe
     && ((it.type === type && it.id === id) || (type === "aventure" && it.type === "choix" && it.choisi === id)));
 }
 

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <!-- Même numéro que VERSION_APP (app.js) et CACHE_NAME (sw.js), cf.
      verifierVersionPage() dans app.js. -->
-<meta name="acolyte-version" content="25">
+<meta name="acolyte-version" content="26">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Acolyte</title>
 <link rel="stylesheet" href="styles.css">
@@ -182,8 +182,8 @@
          Planning et les sept jours, pour passer de l'un à l'autre. -->
     <div id="journee-entete-semaine" class="hidden">
       <div class="onglets-planning" role="tablist">
-        <button class="onglet-planning actif" role="tab" aria-selected="true">Semaine type</button>
         <button class="onglet-planning" id="btn-onglet-jours-semaine" role="tab" aria-selected="false">Prochains jours</button>
+        <button class="onglet-planning actif" role="tab" aria-selected="true">Journée type</button>
       </div>
       <div class="puces-jours" id="journee-puces-jours"></div>
       <div class="groupe-journee-titre" id="journee-titre-jour"></div>
@@ -712,10 +712,20 @@
       <div></div>
     </div>
     <div class="onglets-planning" role="tablist">
-      <button class="onglet-planning" id="btn-onglet-semaine" role="tab">Semaine type</button>
       <button class="onglet-planning" id="btn-onglet-jours" role="tab">Prochains jours</button>
+      <button class="onglet-planning" id="btn-onglet-semaine" role="tab">Journée type</button>
     </div>
     <div id="parent-planning-journees-liste"></div>
+  </div>
+
+  <!-- ============ Espace parent : aperçu de la journée type (une fois) ============ -->
+  <div id="screen-parent-apercu-trame" class="screen">
+    <div class="barre-haut">
+      <button class="btn-retour-ecran" id="btn-retour-apercu-trame" aria-label="Retour au planning">←</button>
+      <div class="prenom-actif">Ta nouvelle journée type</div>
+      <div></div>
+    </div>
+    <div id="parent-apercu-trame-contenu"></div>
   </div>
 
   <!-- ============ Espace parent : chemin et récompenses ============ -->
@@ -894,6 +904,10 @@
           <button type="button" class="nr-lieu-btn" id="nr-style-cadran">Cadran</button>
         </div>
       </div>
+      <label class="tache-parent-corps-case">
+        <input type="checkbox" id="nr-avant-sortie">
+        <span>Avant chaque sortie (se place toute seule 30 min avant)</span>
+      </label>
       <label class="champ-parent">
         <span>Autres mots pour la retrouver (facultatif, séparés par des virgules)</span>
         <input type="text" id="nr-mots-cles" placeholder="Ex : bain, hygiène" maxlength="120">
@@ -1244,6 +1258,7 @@
 
 </div>
 <script src="semaine.js"></script>
+<script src="trame.js"></script>
 <script src="journee.js"></script>
 <script src="recompenses.js"></script>
 <script src="app.js"></script>
