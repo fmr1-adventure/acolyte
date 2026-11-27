@@ -625,6 +625,64 @@ sécurité au démarrage (`try/catch` dans l'IIFE `demarrer()`) pour le
 seul cas vraiment irrécupérable (JSON corrompu) — dernier recours, pas
 le mécanisme principal.
 
+## Synchro avec les téléphones des parents
+
+Conception : `docs/produit/specs/2026-11-26-synchro-telephones-design.md` ;
+plan : `docs/produit/plans/2026-11-27-synchro-telephones.md` ; serveur et
+publication : `serveur/README.md`.
+
+- **Rôles** (`acolyte_synchro_role`) : `"tablette"` (seule à écrire,
+  fait foi) ou `"telephone"` (miroir de l'espace parent). Sans rôle,
+  l'appareil se comporte exactement comme avant : aucun réseau, aucun
+  enrobage. `roleSynchro()` / `estTelephoneParent()` dans `app.js` ne
+  plantent jamais, même sans `synchro.js`.
+- **Fichiers**, chargés avant `app.js` dans cet ordre :
+  `synchro-cle.js` (clé de famille `K` dans IndexedDB, dérivations
+  HKDF, chiffrement AES-GCM, lien `#relier=`, contenu des notifications),
+  `synchro-coeur.js` (fonctions pures : `estCleSynchronisee`,
+  `differences`, `appliquerChangements`, `appliquerTout`, testées dans
+  `tests/`), `synchro.js` (liaison, WebSocket, file de publication,
+  propositions, alertes). QR : `vendor/qrcode-generator.js` et
+  `vendor/jsQR.js` (chargé seulement sans `BarcodeDetector`).
+- **Ce qui se synchronise** : `acolyte_profils_perso`,
+  `acolyte_code_parent` et toutes les clés du profil (`<prefixe>_…`)
+  sauf `_minuteurs_actifs`. Les clés `acolyte_synchro_*` sont propres à
+  l'appareil, jamais synchronisées, ni exportées, ni importées.
+- **Tablette** : `localStorage.setItem`/`removeItem` sont enrobés pour
+  noter les clés à publier ; une boucle de 3 s publie les enregistrements
+  chiffrés. Les propositions des téléphones (diffs par chemin, comparés
+  à `avant`, appliqués tout ou rien) sont vérifiées par
+  `verifierPropositionTablette()` : jamais la journée d'hier non
+  archivée, jamais le jour d'une journée, jamais `<prefixe>_coffres`
+  (les coffres en attente, écrits par la tablette seulement). Les
+  commandes passent par une fonction pure de `journee.js` :
+  `relancer-routine` par `relanceToujoursValable()`, `valider-oubli`
+  (`{ jour, type, id, occurrence, heure? }`, la ligne désignée par
+  `designerOubli()` et retrouvée par `ligneDeLOubli()`) par
+  `oubliToujoursValable()` : journée et jour envoyés égaux à aujourd'hui,
+  ligne présente, encore validable, et pas en cours sur la tablette
+  (`journee.enCours`, cf. `oubliEnCours()` ; le téléphone affiche alors
+  « en cours sur la tablette » à la place de ✓). La tablette applique alors
+  `validerParParent()` et le coffre comme pour une validation faite sur
+  elle ; `finActivite()` et `ouvertureCoffreRoutine()` évitent une pièce
+  ou une étoile doublée si l'enfant était dans l'activité.
+  Pas de rechargement pendant la lecture à voix haute ni la question
+  « habillé ? ».
+- **Téléphone** : ne démarre que l'espace parent (`demarrerTelephone()`),
+  derrière le code, redemandé au retour d'arrière-plan (sauf juste après
+  un sélecteur de fichier, un partage ou le scan). Il n'écrit jamais la
+  journée lui-même (`sauverEtat()` gardé tant que la journée reçue n'est
+  pas celle du jour), ni les coffres. Valider un oubli (✓ de « Ma
+  journée », masqué si la journée reçue n'est pas celle du jour) envoie
+  la commande `valider-oubli` et n'écrit rien sur le téléphone. Un geste
+  qui touche plusieurs clés part en une seule proposition.
+- **Adresse du serveur** : `ADRESSE_SERVEUR` dans `synchro.js`, choisie
+  par `location.hostname` (dev local, ou app de test). Toute autre
+  origine n'a pas de serveur, donc pas de synchro.
+- **Dev local** : tablette sur `http://localhost:<port>`, téléphone sur
+  `http://127.0.0.1:<port>` (deux `localStorage`), serveur via
+  `cd serveur && npx wrangler dev` (port 8787, `.dev.vars` ignoré par git).
+
 ## Points d'entrée utiles pour étendre
 
 - `routinesDemarrage(prenom, silhouette)` (`app.js`) — le gabarit de

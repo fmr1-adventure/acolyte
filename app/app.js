@@ -47,7 +47,7 @@
 // caches et on recharge, une seule fois par session, avant d'exécuter
 // quoi que ce soit d'autre.
 // ---------------------------------------------------------------------
-const VERSION_APP = "29";
+const VERSION_APP = "32";
 
 // Journal technique de l'appareil (`acolyte_journal`, partagé par appareil
 // comme le code parent) : démarrages, rechargements et erreurs non
@@ -349,6 +349,8 @@ let accueilEstAjout = false;
 
 function ouvrirAccueil(estAjout) {
   accueilEstAjout = !!estAjout;
+  // Relier un téléphone n'a de sens que sur un appareil encore vierge.
+  document.getElementById("btn-relier-tablette").classList.toggle("hidden", accueilEstAjout);
   document.getElementById("accueil-1-texte").textContent = TEXTE_ACCUEIL_1;
   afficherEcran("screen-accueil-1");
   dire(TEXTE_ACCUEIL_1);
@@ -833,7 +835,8 @@ function chargerSemaineType() {
     if (st && Array.isArray(st["1"])) return st;
   } catch (e) {}
   const st = creerSemaineType(journeeTypeHistorique());
-  sauverSemaineType(st);
+  // Le téléphone n'écrit jamais en lisant : la tablette crée sa semaine type.
+  if (!estTelephoneParent()) sauverSemaineType(st);
   return st;
 }
 function sauverSemaineType(st) {
@@ -918,6 +921,7 @@ function planningParDefaut(dateKey) {
 // ouverture après la semaine type, chaque date à venir est recopiée dans le
 // planning de ce jour, puis le champ n'est plus lu.
 function migrerDatesUneFois() {
+  if (estTelephoneParent()) return; // migrations : le rôle de la tablette
   try { if (localStorage.getItem(cle("migration_dates")) === "1") return; } catch (e) { return; }
   const aujourdhui = cleJour();
   const { planningFutur, pourAujourdhui } = migrerActivitesDatees(toutesLesAventures(), chargerPlanningFutur(), aujourdhui, planningParDefaut, estItemCoucher);
@@ -1048,6 +1052,10 @@ function chargerEtat() {
   let etat = null;
   try { const b = localStorage.getItem(cle("journee")); etat = b ? JSON.parse(b) : null; } catch (e) {}
 
+  // Téléphone parent : lire n'écrit jamais. Pas de changement de jour, pas
+  // d'archive, pas de planning futur consommé — la tablette s'en charge.
+  if (estTelephoneParent()) return etatRepare(etat) || etatParDefaut(planningDuJourSansConsommer());
+
   if (etat && etat.jour && etat.jour !== cleJour()) {
     // Coucher pas validé hier : ses étoiles attendent quand même ce matin.
     if (etat.routines) mettreDeCoteEtoiles(etat);
@@ -1065,7 +1073,25 @@ function chargerEtat() {
   sauverEtat(etat);
   return etat;
 }
+// La graine qu'aurait la journée d'aujourd'hui (cf.
+// consommerPlanningFuturPourAujourdhui()), lue sans rien retirer.
+function planningDuJourSansConsommer() {
+  if (trameActive()) return planningCalcule(cleJour());
+  const seed = chargerPlanningFutur()[cleJour()];
+  return Array.isArray(seed) ? seed : undefined;
+}
+// La journée telle qu'elle est gardée, lue sans changer de jour ni réparer.
+function journeeGardee() {
+  try { const e = JSON.parse(localStorage.getItem(cle("journee"))); return e && typeof e === "object" ? e : null; } catch (e) { return null; }
+}
+// La journée reçue de la tablette est-elle déjà celle d'aujourd'hui ?
+function journeeRecueDuJour() {
+  try { const e = JSON.parse(localStorage.getItem(cle("journee"))); return !!e && e.jour === cleJour(); } catch (e) { return false; }
+}
 function sauverEtat(etat) {
+  // Téléphone : la journée d'hier n'est pas encore archivée sur la tablette, on n'y touche pas
+  // (aujourd'hui se prépare comme un jour à venir, cf. construireParentPlanningJournees()).
+  if (estTelephoneParent() && !journeeRecueDuJour()) return;
   try { localStorage.setItem(cle("journee"), JSON.stringify(etat)); } catch (e) {}
 }
 // Une routine ou une activité terminée fait avancer la liste du jour :
@@ -1245,6 +1271,7 @@ function sauverPiecesAPoser(n) {
 // Les pièces gagnées avant le chemin deviennent des pièces à poser : rien
 // n'est perdu, et la première ouverture du chemin est déjà un moment de jeu.
 function migrerPiecesUneFois() {
+  if (estTelephoneParent()) return;
   try { if (localStorage.getItem(cle("pieces_a_poser")) !== null) return; } catch (e) { return; }
   sauverPiecesAPoser(chargerPieces());
 }
@@ -1483,7 +1510,18 @@ function jouerAlerte() {
   } catch (e) {}
 }
 
+// Sur le téléphone : l'espace parent, son pavé, la journée en édition (planning) et la liaison.
+function ecranPermisSurTelephone(id) {
+  return id.startsWith("screen-parent") || ["screen-validation", "screen-journee", "screen-synchro-attente", "screen-relier"].includes(id);
+}
+let paveParentTelephone = false;
 function afficherEcran(id) {
+  if (estTelephoneParent() && !ecranPermisSurTelephone(id)) { ouvrirEspaceParent(); return; }
+  if (id === "screen-validation") {
+    // Pavé de l'espace parent sur le téléphone : pas de retour, il n'y a rien derrière.
+    document.getElementById("btn-retour-validation").classList.toggle("hidden", paveParentTelephone);
+    paveParentTelephone = false;
+  }
   const precedent = document.querySelector(".screen.active");
   if (lectureJourneeEnCours() && (!precedent || precedent.id !== id)) arreterLectureJournee();
   if (id !== "screen-maison") arreterMinuteurMaison();
@@ -1494,6 +1532,7 @@ function afficherEcran(id) {
   // hauteur où l'on a touché l'écran précédent.
   if (!precedent || precedent.id !== id) window.scrollTo(0, 0);
   if (ecran.querySelector(".bande-journee") && profilActifId()) construireBandeJournee(ecran);
+  if (estTelephoneParent()) majRepereSynchro();
 }
 
 // ---------------------------------------------------------------------
@@ -1591,12 +1630,15 @@ function synchroniserAvatar(etat) {
 // 0. Menu de la journée
 // ---------------------------------------------------------------------
 function construireMenu() {
-  if (rechargerSiNouvelleVersion(true)) return;
+  // Téléphone : quitter l'espace parent ramène au pavé du code, jamais à la liste de l'enfant.
+  if (estTelephoneParent()) { ouvrirEspaceParent(); return; }
   questionHabille = null;
   const etat = chargerEtat();
   // Retour au menu = plus rien en cours à reprendre au prochain lancement
-  // (cf. memoriserEnCours()/reprendreEnCours()).
+  // (cf. memoriserEnCours()/reprendreEnCours()). Effacé avant un éventuel
+  // rechargement, sinon le redémarrage rouvrirait l'activité quittée.
   if (etat.enCours) { delete etat.enCours; sauverEtat(etat); }
+  if (rechargerSiEnAttente(true)) return;
   // le mode édition de "Ma journée" ne survit pas à un retour au menu —
   // le code parent protège l'entrée en édition, pas juste un aller simple.
   journeeEnEdition = false;
@@ -1835,7 +1877,8 @@ function chargerCoffres() {
   const c = lireJSON("coffres", []);
   return Array.isArray(c) ? c.filter(x => x && x.pieces > 0) : [];
 }
-function sauverCoffres(liste) { ecrireJSON("coffres", liste); }
+// Écrits par la tablette seulement (cf. verifierPropositionTablette()).
+function sauverCoffres(liste) { if (!estTelephoneParent()) ecrireJSON("coffres", liste); }
 function ajouterCoffre(coffre) {
   sauverCoffres(chargerCoffres().concat([Object.assign({}, coffre, { jour: cleJour() })]));
 }
@@ -2740,8 +2783,16 @@ function reperesJournee() {
   return { courantIdx: r.maintenant, suivantIdx: r.apres };
 }
 
+// Le jour de la journée que montre « Ma journée » pour aujourd'hui, retenu
+// à sa construction : ✓ valide ce jour-là, jamais celui d'après si minuit
+// passe écran ouvert (cf. validerItemParParent()).
+let jourJourneeAffichee = null;
+let jourConstructionJournee = null;
 function construireJournee() {
+  jourConstructionJournee = cleJour();
   const planning = chargerPlanningCible();
+  const gardee = planningCibleEstAujourdhui() ? journeeGardee() : null;
+  jourJourneeAffichee = gardee && typeof gardee.jour === "string" ? gardee.jour : null;
   const conteneur = document.getElementById("journee-contenu");
   conteneur.innerHTML = "";
   const { courantIdx, suivantIdx } = reperesJournee();
@@ -2812,7 +2863,7 @@ function construireJournee() {
       btnSauter.textContent = aujourdhui && item.passe ? "↩︎" : "⏭";
       btnSauter.setAttribute("aria-label", (aujourdhui && item.passe ? "Reprendre « " : "Sauter ce jour-là « ") + lib.nom + " »");
       btnSauter.onclick = () => aujourdhui ? basculerPasseItemPlanning(i) : retirerItemPlanning(i);
-      if (aujourdhui && estValidableParParent(item, estItemCoucher)) controles.appendChild(boutonValiderParParent(i, lib.nom));
+      if (aujourdhui) ajouterValiderParParent(controles, planning, i, lib.nom);
       if (!(aujourdhui && item.fait)) controles.appendChild(btnSauter);
       ligne.appendChild(controles);
     } else if (journeeEnEdition) {
@@ -2848,7 +2899,7 @@ function construireJournee() {
       // Sauter un élément d'aujourd'hui sans le retirer (ex. une sortie
       // annulée) : il n'est plus jamais « maintenant » dans la liste de
       // l'enfant, et se reprend d'un appui.
-      if (aujourdhui && estValidableParParent(item, estItemCoucher)) controles.appendChild(boutonValiderParParent(i, lib.nom));
+      if (aujourdhui) ajouterValiderParParent(controles, planning, i, lib.nom);
       if (aujourdhui && estAFaire(item) && !item.fait) {
         const btnSauter = document.createElement("button");
         btnSauter.className = "btn-mini-edition";
@@ -3081,24 +3132,78 @@ function retirerItemPlanning(i) {
 // aujourd'hui seulement : une routine donne son étoile, une activité à
 // pièce laisse un coffre que l'enfant ouvrira lui-même (cf. journee.js,
 // validerParParent(), et les coffres en attente). Pas d'annulation.
-function validerItemParParent(i) {
-  if (!planningCibleEstAujourdhui()) return;
+// La ligne est désignée par `oubli` (cf. designerOubli()), pas par son
+// indice, et pour le jour que montrait l'écran. Sur un téléphone, rien ne
+// s'écrit : la tablette reçoit une commande et valide elle-même.
+function validerItemParParent(oubli) {
+  if (!planningCibleEstAujourdhui() || !oubli) return;
+  if (estTelephoneParent()) { envoyerValidationOubli(oubli); return; }
   // Minuit passé, écran resté ouvert : la page repart sur le nouveau jour.
   if (rechargerSiNouveauJour()) return;
-  const { etat, coffre } = validerParParent(chargerEtat(), i, { estCoucher: estItemCoucher, aventure: aventureParId, jour: cleJour() });
-  sauverEtat(etat);
-  if (coffre) ajouterCoffre(coffre);
-  if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
+  if (validerOubliSurTablette(oubli) && navigator.vibrate) navigator.vibrate([40, 60, 40]);
   construireJournee();
 }
+// Tablette, depuis son écran ou sur commande d'un téléphone (cf.
+// Synchro.surCommande("valider-oubli") dans demarrer()) : seulement si la
+// journée gardée est celle d'aujourd'hui et du jour montré, et si la ligne
+// est toujours là et encore validable (cf. oubliToujoursValable()).
+function validerOubliSurTablette(oubli) {
+  if (!oubliToujoursValable(journeeGardee(), oubli, cleJour(), estItemCoucher)) return false;
+  const etatDuJour = chargerEtat();
+  if (!oubliToujoursValable(etatDuJour, oubli, cleJour(), estItemCoucher)) return false;
+  const i = ligneDeLOubli(etatDuJour.planning, oubli);
+  const { etat, coffre } = validerParParent(etatDuJour, i, { estCoucher: estItemCoucher, aventure: aventureParId, jour: oubli.jour });
+  if (etat === etatDuJour) return false;
+  sauverEtat(etat);
+  if (coffre) ajouterCoffre(coffre);
+  return true;
+}
+// Téléphone : ✓ envoie la commande, sans vibration ni récompense tant que
+// la tablette n'a pas accepté ; la ligne reste « en attente de la tablette ».
+function envoyerValidationOubli(oubli) {
+  if (oubli.jour !== cleJour() || !oubliToujoursValable(journeeGardee(), oubli, cleJour(), estItemCoucher)) { construireJournee(); return; }
+  try { Synchro.envoyerCommande("valider-oubli", oubli); }
+  catch (e) { noterJournal("synchro", "commande impossible"); }
+  montrerMessageSynchro("Envoyé à la tablette");
+  construireJournee();
+}
+// Une validation de cette ligne envoyée par ce téléphone, sans réponse encore.
+function validationOubliEnAttente(oubli) {
+  let attente = [];
+  try { attente = typeof Synchro.commandesEnAttente === "function" ? Synchro.commandesEnAttente("valider-oubli") : []; } catch (e) {}
+  return attente.some(d => d && d.jour === oubli.jour && d.type === oubli.type && d.id === oubli.id && d.occurrence === oubli.occurrence);
+}
+// ✓ sur une ligne validable de la journée d'aujourd'hui — jamais sur une
+// journée que le téléphone n'a pas encore reçue de la tablette (C1).
+function ajouterValiderParParent(controles, planning, i, nom) {
+  if (jourJourneeAffichee !== cleJour() || !estValidableParParent(planning[i], estItemCoucher)) return;
+  const oubli = Object.assign({ jour: jourJourneeAffichee }, designerOubli(planning, i));
+  // L'enfant la fait en ce moment sur la tablette : rien à valider (cf. oubliEnCours()).
+  const gardee = journeeGardee();
+  if (oubliEnCours(planning[i], gardee && gardee.enCours)) {
+    const enCours = document.createElement("span");
+    enCours.className = "texte-journee-reveil validation-en-cours";
+    enCours.textContent = "en cours sur la tablette";
+    controles.appendChild(enCours);
+    return;
+  }
+  if (estTelephoneParent() && validationOubliEnAttente(oubli)) {
+    const attente = document.createElement("span");
+    attente.className = "texte-journee-reveil validation-en-attente";
+    attente.textContent = "en attente de la tablette";
+    controles.appendChild(attente);
+    return;
+  }
+  controles.appendChild(boutonValiderParParent(oubli, nom));
+}
 // Appui long, pour qu'un appui par erreur ne valide rien.
-function boutonValiderParParent(i, nom) {
+function boutonValiderParParent(oubli, nom) {
   const bouton = document.createElement("button");
   bouton.type = "button";
   bouton.className = "btn-mini-edition btn-valider-parent";
   bouton.textContent = "✓";
   bouton.setAttribute("aria-label", "Valider « " + nom + " » (appui long)");
-  protegerParAppuiLong(bouton, () => validerItemParParent(i));
+  protegerParAppuiLong(bouton, () => validerItemParParent(oubli), 900, !estTelephoneParent());
   return bouton;
 }
 
@@ -3569,6 +3674,9 @@ function construireParentPlanningJournees() {
   ajouterCarte({
     nom: "Aujourd'hui", items: chargerEtat().planning, badge: "en cours", classe: "aujourdhui", changements: [],
     ouvrir: () => {
+      // Téléphone, tablette pas encore passée à aujourd'hui : on prépare aujourd'hui comme un
+      // jour à venir, que la tablette prendra en commençant sa journée.
+      if (estTelephoneParent() && !journeeRecueDuJour()) { ouvrirJourneeFuture(cleJour()); return; }
       ciblerAujourdhui();
       journeeEnEdition = true;
       construireJournee();
@@ -4735,6 +4843,7 @@ function dessinerMinuteur(prefixe, pourcentageRestant, style) {
 // temps (pas de minuteur actif), coût négligeable (une lecture localStorage).
 function tickMinuteurGlobal() {
   if (!profilActifId()) return; // pas encore de profil configuré sur cet appareil (cf. cle())
+  if (estTelephoneParent()) return; // les minuteurs de l'enfant vivent sur la tablette
   const liste = chargerMinuteursActifs();
   if (!liste.length) return;
 
@@ -4801,9 +4910,27 @@ function entrerBlocageMinuteur(minuteur) {
   sauverUnMinuteur(minuteur);
   minuteurEnDialogue = { portee: minuteur.portee, routineId: minuteur.routineId, tacheId: minuteur.tacheId };
   jouerAlerte();
+  prevenirTelephonesAide(minuteur);
   if (navigator.vibrate) navigator.vibrate([150, 100, 150, 100, 150, 100, 150]);
   afficherEcran("screen-minuteur-bloque");
   dire("Un parent est nécessaire.");
+}
+
+// Téléphones des parents reliés (cf. app/synchro.js, envoyerAlerte) : sans
+// attente ni effet sur la tablette si la synchro manque ou échoue.
+function prevenirTelephonesAide(minuteur) {
+  try {
+    if (roleSynchro() !== "tablette" || !globalThis.Synchro || typeof Synchro.envoyerAlerte !== "function") return;
+    const routine = routineParId(minuteur.routineId);
+    const tache = routine && minuteur.portee === "tache" ? routine.taches.find(t => t.id === minuteur.tacheId) : null;
+    const profil = profilActif();
+    Synchro.envoyerAlerte({
+      prenom: profil ? profil.prenom : "",
+      routine: routine ? routine.nom : "",
+      tache: tache ? tache.texte : null,
+      heure: heureActuelleHHMM(),
+    });
+  } catch (e) { noterJournal("synchro", "alerte impossible"); }
 }
 
 // Boutons SOS des deux widgets — chacun cherche SON minuteur (celui de la
@@ -5070,11 +5197,20 @@ function construireCorrection() {
   const liste = document.getElementById("correction-liste");
   liste.innerHTML = "";
   routine.taches.forEach(t => {
-    const fait = etatR.fait.includes(t.id);
+    // Téléphone : les décochées restent ici jusqu'à « Mettre à jour », envoyées
+    // en une commande (cf. confirmerRelanceRoutine()) — rien n'est sauvé.
+    const fait = etatR.fait.includes(t.id) && !(relanceTelephone && relanceTelephone.has(t.id));
+    if (relanceTelephone) faitVuTelephone = etatR.fait.slice();
     const noeud = document.createElement("div");
     noeud.className = "noeud correctible" + (fait ? " fait" : "");
     noeud.innerHTML = `<div class="pastille-mini">${t.emoji}</div><div class="texte-etape">${t.texte}</div><div class="coche-mini">✓</div>`;
     noeud.onclick = () => {
+      if (relanceTelephone) {
+        if (!etatR.fait.includes(t.id)) return; // la commande ne sait que défaire
+        if (relanceTelephone.has(t.id)) relanceTelephone.delete(t.id); else relanceTelephone.add(t.id);
+        construireCorrection();
+        return;
+      }
       const e2 = chargerEtat();
       const r2 = e2.routines[routine.id];
       const pos = r2.fait.indexOf(t.id);
@@ -5095,18 +5231,17 @@ function construireCorrection() {
 // l'enfant, la validation reste au parent (code + correction déjà faits).
 // `emojiRevele: "⭐"` : à l'ouverture, le coffre révèle l'étoile
 // elle-même, pas un cadeau générique.
+// L'étoile est relue à l'ouverture : un parent a pu valider la routine
+// depuis un téléphone entre le code et ce geste, elle n'est pas redonnée
+// (cf. ouvertureCoffreRoutine()).
 function ouvrirCoffreRoutine() {
   const idRoutine = routineActuelleId;
   ouvrirCoffre(null, null, () => { routineActuelleId = null; construireMenu(); }, () => {
-    const etat = chargerEtat();
-    etat.routines[idRoutine].valide = true;
-    etat.routines[idRoutine].etoileDonnee = true;
-    etat.etoiles = (etat.etoiles || 0) + 1;
-    marquerItemFait(etat, "routine", idRoutine);
+    const { etat, etoile } = ouvertureCoffreRoutine(chargerEtat(), idRoutine);
     sauverEtat(etat);
     const felicitation = accorderPourEnfant(routineParId(idRoutine).felicitation);
     document.getElementById("coffre-texte").textContent = felicitation;
-    document.getElementById("coffre-recompense-texte").textContent = "+ 1 ⭐ (" + etat.etoiles + " aujourd'hui)";
+    document.getElementById("coffre-recompense-texte").textContent = (etoile ? "+ 1 ⭐ (" : "⭐ (") + etat.etoiles + " aujourd'hui)";
     return { texteVoix: felicitation, symbolesConfettis: ["⭐", "✨", "🎉"], emojiRevele: "⭐" };
   });
 }
@@ -5147,8 +5282,12 @@ function validerRoutineSansCoffre() {
 // `cle("journee")`/`localStorage`, pas un outil séparé). Cf.
 // docs/produit/concept.md pour la philosophie.
 // ---------------------------------------------------------------------
-function ouvrirEspaceParent() {
+let retourApresCode = null; // écran à retrouver après le code d'un reverrouillage (le pavé n'est alors pas « calme »)
+function ouvrirEspaceParent(retourA) {
+  retourApresCode = retourA || null;
   ecranAvantValidation = document.querySelector(".screen.active").id;
+  relanceTelephone = null;
+  paveParentTelephone = estTelephoneParent();
   codeSaisi = "";
   modeCode = "verifier";
   document.getElementById("validation-sous-titre").textContent = "Un parent entre le code pour accéder à l'espace parent.";
@@ -5158,15 +5297,78 @@ function ouvrirEspaceParent() {
   construireClavier(document.getElementById("pavecode-clavier"), appuyerTouche);
   majCasesCode(document.getElementById("pavecode-cases"), codeSaisi);
   apresCodeValide = () => {
+    // Retour d'arrière-plan : le même écran, tel qu'il était (ses saisies en cours restent dans la page).
+    if (retourA && document.getElementById(retourA) && ecranPermisSurTelephone(retourA) && retourA !== "screen-validation") {
+      retourApresCode = null;
+      afficherEcran(retourA);
+      rafraichirEcranTelephone(); // la synchro a pu recevoir des données pendant le pavé
+      // Une saisie en cours sur l'écran retrouvé : la version attend le prochain point de rechargement normal.
+      if (nouvelleVersionEnAttente && !saisieEnCoursSurEcranActif()) rechargerPage("nouvelle version");
+      return;
+    }
+    retourApresCode = null;
     construireEspaceParent();
     afficherEcran("screen-parent");
   };
   afficherEcran("screen-validation");
 }
 
+// Un champ de l'écran actif est focalisé ou a été modifié (valeur ou case différente de l'origine).
+function saisieEnCoursSurEcranActif() {
+  const actif = document.querySelector(".screen.active");
+  if (!actif) return false;
+  if (actif.contains(document.activeElement) && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return true;
+  return [...actif.querySelectorAll("input, textarea, select")].some(c => {
+    if (c.type === "checkbox" || c.type === "radio") return c.checked !== c.defaultChecked;
+    if (c.tagName === "SELECT") return [...c.options].some(o => o.selected !== o.defaultSelected);
+    return c.value !== c.defaultValue;
+  });
+}
+
+// Sur le téléphone relié, avec un profil actif : retour au pavé du code. Sans effet ailleurs
+// (tablette, appareil non relié), ni si le pavé est déjà affiché. `revenir` : après le bon
+// code, retour à l'écran où l'on était plutôt qu'à l'accueil de l'espace parent.
+function reverrouillerTelephone(revenir) {
+  if (!estTelephoneParent() || !profilActifId()) return;
+  const actif = document.querySelector(".screen.active");
+  // Rien à faire seulement si le pavé de vérification est réellement affiché ; la relance d'une routine
+  // et le changement de code, eux aussi sur screen-validation, sont déjà passés par le code : on reverrouille.
+  if (actif && actif.id === "screen-validation" && modeCode === "verifier" && !document.getElementById("pavecode-wrap").classList.contains("hidden")) return;
+  ouvrirEspaceParent(revenir && actif ? actif.id : undefined);
+}
+
+// Retour de l'arrière-plan sur le téléphone : le code est redemandé, au cas où l'enfant
+// s'empare du téléphone. Sauf quand c'est l'app qui a envoyé la page au second plan (sélecteur
+// de fichier, téléchargement, caméra, demande d'autorisation) : alors `exempterArrierePlan`.
+let masqueeDepuis = null;
+// L'exemption ne vaut que si la page est masquée dans les 3 s qui suivent sa pose.
+let exemptionPoseeA = 0;
+const FENETRE_EXEMPTION_MS = 3000;
+function exempterArrierePlan() { exemptionPoseeA = Date.now(); }
+document.addEventListener("visibilitychange", () => {
+  try {
+    if (document.visibilityState === "hidden") {
+      if (masqueeDepuis === null) masqueeDepuis = Date.now();
+      arreterScanRelier(); // la caméra s'arrête avec la page ; pas de scan qui reste ouvert au retour
+      return;
+    }
+    if (masqueeDepuis === null) return;
+    const exempte = masqueeDepuis - exemptionPoseeA >= 0 && masqueeDepuis - exemptionPoseeA < FENETRE_EXEMPTION_MS;
+    masqueeDepuis = null;
+    exemptionPoseeA = 0;
+    if (!exempte) reverrouillerTelephone(true);
+  } catch (err) { noterJournal("synchro", "verrouillage impossible"); }
+});
+
 function construireEspaceParent() {
   const conteneur = document.getElementById("parent-contenu");
   conteneur.innerHTML = "";
+  if (estTelephoneParent()) {
+    const alertes = document.createElement("div");
+    alertes.id = "parent-alertes";
+    conteneur.appendChild(alertes);
+    placerActivationAlertes(alertes);
+  }
   // Cinq entrées en quatre blocs : ce qui se passe (la journée), ce qui
   // existe (la bibliothèque), les récompenses et ce qui s'est passé (le
   // suivi) ; les réglages, rarement utiles, en deux petits boutons.
@@ -5492,6 +5694,16 @@ function formulaireRecompense(chemin) {
 // en réattribuer un (remplacement, ajout d'un 2ᵉ enfant plus tard — il suffira d'une
 // nouvelle entrée dans PROFILS pour qu'elle apparaisse ici automatiquement).
 function construireParentAppareil() {
+  // Téléphone : seulement la tablette à laquelle il est relié, et « Délier ce téléphone ».
+  const telephone = estTelephoneParent();
+  document.querySelectorAll("#screen-parent-appareil > :not(.barre-haut)").forEach(el => {
+    if (el.id !== "parent-appareil-telephone") el.classList.toggle("hidden-telephone", telephone);
+  });
+  document.getElementById("parent-appareil-telephone").classList.toggle("hidden", !telephone);
+  if (telephone) {
+    document.getElementById("parent-appareil-tablette").textContent = "Relié à la tablette de " + profilActif().prenom;
+    return;
+  }
   const actif = profilActifId();
   const liste = document.getElementById("parent-appareil-liste");
   liste.innerHTML = "";
@@ -5502,7 +5714,429 @@ function construireParentAppareil() {
     if (p.id !== actif) carte.onclick = () => changerProfilAppareil(p.id);
     liste.appendChild(carte);
   });
+  document.getElementById("btn-telephones-parents").classList.toggle("hidden", roleSynchro() === "telephone");
   construireJournalTechnique();
+}
+
+// Tablette : une proposition ne touche jamais une journée d'hier pas encore
+// archivée, ni le jour d'une journée ; et un jour à venir qui est déjà
+// commencé ne se prépare plus (il serait ignoré). Les coffres, seule la
+// tablette y écrit (un téléphone valide par la commande « valider-oubli »).
+// Cf. Synchro.surVerification.
+function verifierPropositionTablette(nom, changements) {
+  if (nom === cle("coffres")) return "change";
+  const jourCommence = journeeRecueDuJour();
+  if (nom === cle("journee")) {
+    if (changements.some(c => !c.chemin.length || c.chemin[0] === "jour")) return "change";
+    return jourCommence ? null : "change";
+  }
+  if ((nom === cle("planning_futur") || nom === cle("retouches")) && jourCommence) {
+    const aujourdhui = cleJour();
+    const touche = changements.some(c => {
+      if (c.chemin.length) return c.chemin[0] === aujourdhui;
+      try { const v = JSON.parse(c.apres); return !!v && typeof v === "object" && Object.prototype.hasOwnProperty.call(v, aujourdhui); } catch (e) { return false; }
+    });
+    if (touche) return "change";
+  }
+  return null;
+}
+
+// Rôle de synchro sans jamais planter : un synchro.js absent (cache ancien
+// hors ligne) ne doit pas laisser l'écran de l'enfant vide.
+function roleSynchro() {
+  try { return globalThis.Synchro ? Synchro.role() : null; } catch (e) { return null; }
+}
+// Téléphone d'un parent relié à la tablette : seulement l'espace parent.
+function estTelephoneParent() { return roleSynchro() === "telephone"; }
+
+// ---------------------------------------------------------------------
+// Téléphones des parents (cf. app/synchro.js) : la tablette crée la
+// famille et montre le lien ; un téléphone le scanne ou le colle. Les
+// bibliothèques de QR ne sont chargées qu'ici, jamais au démarrage d'une
+// tablette non reliée (cf. sw.js : elles restent en cache hors ligne).
+const scriptsCharges = {};
+function chargerScriptUneFois(src) {
+  if (!scriptsCharges[src]) {
+    scriptsCharges[src] = new Promise((ok, ko) => {
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = ok;
+      s.onerror = () => { delete scriptsCharges[src]; ko(new Error("script " + src)); };
+      document.head.appendChild(s);
+    });
+  }
+  return scriptsCharges[src];
+}
+
+const TEXTE_HORS_LIGNE_RELIER = "Il faut être connecté pour relier un téléphone.";
+
+function ouvrirTelephonesParents() {
+  document.getElementById("telephones-message").textContent = "";
+  afficherEcran("screen-parent-telephones");
+  construireTelephonesParents();
+}
+
+async function construireTelephonesParents() {
+  const relie = roleSynchro() === "tablette";
+  document.getElementById("btn-relier-telephone").classList.toggle("hidden", relie);
+  document.getElementById("telephones-lien").classList.toggle("hidden", !relie);
+  if (!relie) return;
+  try {
+    const lien = await Synchro.lienDeLaFamille();
+    document.getElementById("telephones-lien-texte").value = lien;
+    await chargerScriptUneFois("vendor/qrcode-generator.js");
+    const qr = qrcode(0, "M");
+    qr.addData(lien);
+    qr.make();
+    document.getElementById("telephones-qr").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+  } catch (e) {
+    noterJournal("synchro", "lien de la famille : " + (e && e.message));
+  }
+}
+
+// Hors ligne, rien n'est créé : ni clé, ni famille, ni rôle.
+async function relierUnTelephone() {
+  const message = document.getElementById("telephones-message");
+  message.textContent = "";
+  if (!navigator.onLine) { message.textContent = TEXTE_HORS_LIGNE_RELIER; return; }
+  try {
+    await Synchro.creerFamille();
+  } catch (e) {
+    noterJournal("synchro", "création de famille : " + (e && e.message));
+    message.textContent = TEXTE_HORS_LIGNE_RELIER;
+    return;
+  }
+  construireTelephonesParents();
+}
+
+async function changerCleDeLaFamille() {
+  const message = document.getElementById("telephones-message");
+  message.textContent = "";
+  if (!confirm("Changer la clé de la famille ? Tous les téléphones devront être reliés à nouveau.")) return;
+  if (!navigator.onLine) { message.textContent = "Il faut être connecté pour changer la clé."; return; }
+  try {
+    await Synchro.changerCleFamille();
+    message.textContent = "Nouvelle clé : relie à nouveau les téléphones à garder.";
+  } catch (e) {
+    noterJournal("synchro", "changement de clé : " + (e && e.message));
+    message.textContent = "Il faut être connecté pour changer la clé.";
+  }
+  construireTelephonesParents();
+}
+
+// iPhone ou iPad hors de l'app installée : le stockage de Safari n'est pas
+// celui de l'app de l'écran d'accueil, une clé gardée ici y serait perdue.
+function estIos() {
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+function iosHorsAppInstallee() {
+  return estIos() && !navigator.standalone;
+}
+// Lien ouvert depuis l'appareil photo (Android…) : l'app n'est pas encore sur l'écran d'accueil.
+// L'iPhone a sa propre consigne, avant la liaison (cf. ouvrirRelier()).
+function horsAppInstallee() {
+  let installee = !!navigator.standalone;
+  try { installee = installee || matchMedia("(display-mode: standalone)").matches; } catch (e) {}
+  return !installee && !estIos();
+}
+
+const TEXTE_LIEN_INVALIDE = "Ce lien ne vient pas d'une tablette Acolyte.";
+const TEXTE_DEJA_ENFANT = "Cet appareil a déjà un enfant : il ne peut pas devenir le téléphone d'un parent.";
+
+function ouvrirRelier(message) {
+  const installer = iosHorsAppInstallee();
+  document.getElementById("relier-installer").classList.toggle("hidden", !installer);
+  document.getElementById("relier-choix").classList.toggle("hidden", installer);
+  document.getElementById("relier-message").textContent = message || "";
+  afficherEcran("screen-relier");
+}
+
+async function relierDepuisTexte(texte) {
+  arreterScanRelier();
+  let ok = false;
+  const dejaTelephone = roleSynchro() === "telephone";
+  try { ok = await Synchro.relierCeTelephone(texte); } catch (e) { noterJournal("synchro", "liaison : " + (e && e.message)); }
+  if (!ok) {
+    let lienValide = false;
+    try { lienValide = !!SynchroCle.lireLienRelier(texte); } catch (e) {}
+    document.getElementById("relier-message").textContent = lienValide ? TEXTE_DEJA_ENFANT : TEXTE_LIEN_INVALIDE;
+    return false;
+  }
+  // Déjà relié (nouvelle clé) : copie effacée, on repart d'un vrai démarrage sur la nouvelle famille.
+  if (dejaTelephone) { location.replace(location.pathname); return true; }
+  afficherEcran("screen-synchro-attente");
+  // Relié à l'instant : la réception commence sans attendre un rechargement.
+  brancherTelephone();
+  return true;
+}
+
+// Ouverture par un lien #relier= : le fragment (qui porte la clé) est
+// effacé de l'adresse dans tous les cas.
+async function ouvrirLienRelier(lien) {
+  try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+  ouvrirRelier();
+  if (!iosHorsAppInstallee()) await relierDepuisTexte(lien);
+}
+
+// Caméra : BarcodeDetector s'il lit les QR, sinon jsQR sur une image de la vidéo.
+let scanRelier = null;
+async function demarrerScanRelier() {
+  const message = document.getElementById("relier-message");
+  message.textContent = "";
+  if (scanRelier) return;
+  const video = document.getElementById("relier-video");
+  let flux;
+  try {
+    exempterArrierePlan();
+    flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+  } catch (e) {
+    message.textContent = "Caméra indisponible : colle le lien à la place.";
+    return;
+  }
+  const scan = { flux, actif: true };
+  scanRelier = scan;
+  video.srcObject = flux;
+  video.classList.remove("hidden");
+  try { await video.play(); } catch (e) {}
+  let detecteur = null;
+  try {
+    if ("BarcodeDetector" in window && (await BarcodeDetector.getSupportedFormats()).includes("qr_code")) detecteur = new BarcodeDetector({ formats: ["qr_code"] });
+  } catch (e) {}
+  if (!detecteur) {
+    try { await chargerScriptUneFois("vendor/jsQR.js"); } catch (e) { arreterScanRelier(); message.textContent = "Caméra indisponible : colle le lien à la place."; return; }
+  }
+  const toile = document.createElement("canvas");
+  const lireImage = async () => {
+    if (detecteur) {
+      const codes = await detecteur.detect(video);
+      return codes.length ? codes[0].rawValue : null;
+    }
+    if (!video.videoWidth) return null;
+    toile.width = video.videoWidth; toile.height = video.videoHeight;
+    const ctx = toile.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(video, 0, 0);
+    const image = ctx.getImageData(0, 0, toile.width, toile.height);
+    const code = jsQR(image.data, image.width, image.height);
+    return code ? code.data : null;
+  };
+  while (scan.actif) {
+    let texte = null;
+    try { texte = await lireImage(); } catch (e) {}
+    if (!scan.actif) return;
+    if (texte) { await relierDepuisTexte(texte); return; }
+    await new Promise(r => setTimeout(r, 250));
+  }
+}
+
+function arreterScanRelier() {
+  if (!scanRelier) return;
+  scanRelier.actif = false;
+  scanRelier.flux.getTracks().forEach(t => t.stop());
+  scanRelier = null;
+  const video = document.getElementById("relier-video");
+  video.srcObject = null;
+  video.classList.add("hidden");
+}
+
+// ---------------------------------------------------------------------
+// Téléphone d'un parent (cf. Synchro.demarrer en rôle téléphone) : il
+// reçoit les données de la tablette sous les mêmes clés, et ses écritures
+// partent en propositions. Jamais un écran de l'enfant (cf. afficherEcran()).
+// ---------------------------------------------------------------------
+const TEXTE_REFUS_SYNCHRO = "Ce réglage a changé sur la tablette entre-temps, refais ta modification";
+const TEXTE_REFUS_COMMANDE = "La tablette n'a pas pu relancer la routine : elle a changé entre-temps.";
+const TEXTE_REFUS_OUBLI = "La tablette n'a pas pu valider : la journée a changé entre-temps.";
+const TEXTE_TROP_GROS = "Données trop volumineuses pour être synchronisées.";
+const TEXTE_PLUS_RELIE = "Ce téléphone n'est plus relié. Relie-le à nouveau depuis la tablette.";
+
+let telephoneBranche = false;
+function brancherTelephone() {
+  if (telephoneBranche) return;
+  telephoneBranche = true;
+  try {
+    if (globalThis.Synchro && typeof Synchro.surChangement === "function") {
+      Synchro.surChangement(surChangementSynchro);
+      const p = profilActif();
+      Synchro.demarrer(p ? { prefixe: p.prefixe, profilId: p.id, prenom: p.prenom } : {});
+    }
+  } catch (e) { noterJournal("synchro", "démarrage impossible"); }
+  placerActivationAlertes(document.getElementById("synchro-attente-alertes"));
+  document.getElementById("synchro-attente-installer").classList.toggle("hidden", !horsAppInstallee());
+  // Permission déjà accordée : l'abonnement est renvoyé au serveur sans rien
+  // demander (relié à une nouvelle famille, abonnement renouvelé par le navigateur).
+  try {
+    if (globalThis.Synchro && typeof Synchro.abonnerAuxAlertes === "function" && Synchro.pushPossible() && Notification.permission === "granted") {
+      Synchro.abonnerAuxAlertes().catch(() => {});
+    }
+  } catch (e) { noterJournal("synchro", "abonnement impossible"); }
+}
+
+// 🆘 sur le téléphone (cf. Synchro.abonnerAuxAlertes) : le bouton reste tant
+// que les notifications ne sont pas accordées et abonnées. Sur iPhone hors
+// de l'app installée, les notifications ne marchent pas : la consigne
+// d'installation de « Relier à une tablette » le remplace.
+const TEXTE_ALERTES_BLOQUEES = "Les notifications sont bloquées pour Acolyte : autorise-les dans les réglages du navigateur.";
+const TEXTE_ALERTES_ECHEC = "Les alertes n'ont pas pu être activées. Réessaie dans un moment.";
+function placerActivationAlertes(conteneur) {
+  if (!conteneur) return;
+  conteneur.replaceChildren();
+  try {
+    if (!estTelephoneParent() || typeof Synchro.abonnerAuxAlertes !== "function") return;
+    if (iosHorsAppInstallee()) {
+      const consigne = document.createElement("div");
+      consigne.className = "texte-consigne";
+      consigne.textContent = document.querySelector("#relier-installer .texte-consigne").textContent;
+      conteneur.append(consigne);
+      return;
+    }
+    if (!Synchro.pushPossible()) return;
+  } catch (e) { return; }
+  const bouton = document.createElement("button");
+  bouton.type = "button";
+  bouton.className = "btn-continuer hidden";
+  bouton.textContent = "Activer les alertes";
+  const message = document.createElement("div");
+  message.className = "texte-consigne";
+  bouton.onclick = async () => {
+    bouton.disabled = true;
+    message.textContent = "";
+    let ok = false;
+    try { ok = await Synchro.abonnerAuxAlertes(); } catch (e) {}
+    if (ok) { conteneur.replaceChildren(); return; }
+    bouton.disabled = false;
+    let bloquees = false;
+    try { bloquees = Notification.permission === "denied"; } catch (e) {}
+    message.textContent = bloquees ? TEXTE_ALERTES_BLOQUEES : TEXTE_ALERTES_ECHEC;
+  };
+  conteneur.append(bouton, message);
+  Promise.resolve().then(() => Synchro.alertesActives())
+    .then(actives => { if (!actives) bouton.classList.remove("hidden"); })
+    .catch(() => bouton.classList.remove("hidden"));
+}
+
+function demarrerTelephone() {
+  brancherTelephone();
+  if (!profilActifId()) { afficherEcran("screen-synchro-attente"); return; }
+  appliquerProfilAuDom();
+  ouvrirEspaceParent();
+}
+
+function synchroPlusRelie() {
+  try { return !!(globalThis.Synchro && Synchro.estPlusRelie && Synchro.estPlusRelie()); } catch (e) { return false; }
+}
+
+function surChangementSynchro(evenement) {
+  const type = evenement && evenement.type;
+  if (type === "plus-relie") {
+    document.getElementById("synchro-attente-texte").textContent = TEXTE_PLUS_RELIE;
+    document.getElementById("synchro-attente-alertes").replaceChildren();
+    document.getElementById("synchro-attente-installer").classList.add("hidden");
+    afficherEcran("screen-synchro-attente");
+    return;
+  }
+  if (type === "donnees" || type === "refus") {
+    const actif = document.querySelector(".screen.active");
+    // Premières données : un vrai démarrage, avec le profil reçu.
+    if (actif && actif.id === "screen-synchro-attente") {
+      if (profilActifId() && !synchroPlusRelie()) rechargerPage("premières données de la tablette");
+      return;
+    }
+    rafraichirEcranTelephone();
+  }
+  if (type === "refus") {
+    montrerMessageSynchro(!evenement.commande ? TEXTE_REFUS_SYNCHRO
+      : evenement.nom === "valider-oubli" ? TEXTE_REFUS_OUBLI : TEXTE_REFUS_COMMANDE);
+  }
+  // Une commande partie ou répondue : « Ma journée » montre ses lignes en attente.
+  if (type === "attente") {
+    const actif = document.querySelector(".screen.active");
+    if (actif && actif.id === "screen-journee") rafraichirEcranTelephone();
+  }
+  majRepereSynchro();
+}
+
+// Les listes de l'espace parent se reconstruisent à l'arrivée de données ;
+// un formulaire en cours d'édition, jamais.
+const LISTES_PARENT = {
+  "screen-parent": () => construireEspaceParent(),
+  "screen-parent-planning-journees": () => construireParentPlanningJournees(),
+  "screen-parent-activites": () => construireParentActivites(),
+  "screen-parent-routines-catalogue": () => construireRoutinesCatalogue(),
+  "screen-parent-entourage": () => construireParentEntourage(),
+  "screen-parent-chemin": () => { if (recompenseEnEdition === null) construireParentChemin(); },
+  "screen-parent-historique": () => construireHistorique(),
+  "screen-parent-seances": () => construireParentSeances(),
+  "screen-parent-routines": () => construireParentRoutines(),
+  // Ses boutons désignent une ligne par son identité, mais déplacer, sauter ou
+  // retirer passent encore par l'indice : l'écran suit la tablette.
+  "screen-journee": () => construireJournee(),
+};
+function rafraichirEcranTelephone() {
+  const actif = document.querySelector(".screen.active");
+  const construire = actif && LISTES_PARENT[actif.id];
+  if (!construire) return;
+  // Un champ en cours de saisie sur une liste (heure, nombre…) : on attend.
+  const focus = document.activeElement;
+  if (focus && actif.contains(focus) && ["INPUT", "TEXTAREA", "SELECT"].includes(focus.tagName)) return;
+  // Une ligne de « Ma journée » en train d'être glissée : on attend qu'elle soit posée.
+  if (actif.querySelector(".en-glisser")) return;
+  const defilement = window.scrollY;
+  try { construire(); } catch (e) { noterJournal("synchro", "écran non reconstruit : " + (e && e.message)); }
+  window.scrollTo(0, defilement);
+}
+
+// Repère en haut des écrans de l'espace parent : ce qui attend la tablette,
+// et le dernier message (refus, commande envoyée).
+let messageSynchro = null, minuterieMessageSynchro = null;
+function repereSynchro() {
+  let el = document.getElementById("synchro-repere");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "synchro-repere";
+    el.setAttribute("role", "status");
+    el.onclick = () => { messageSynchro = null; majRepereSynchro(); };
+  }
+  return el;
+}
+function majRepereSynchro() {
+  const el = repereSynchro();
+  const actif = document.querySelector(".screen.active");
+  let n = 0;
+  try { n = globalThis.Synchro && Synchro.enAttente ? Synchro.enAttente() : 0; } catch (e) {}
+  const lignes = [];
+  if (n > 0) lignes.push(["synchro-attente", "⏳ " + n + (n > 1 ? " modifications" : " modification") + " en attente de la tablette"]);
+  if (messageSynchro) lignes.push(["synchro-message" + (messageSynchro.refus ? " synchro-refus" : ""), messageSynchro.texte]);
+  if (actif && ecranLitCleTropGrosse(actif.id)) lignes.push(["synchro-message synchro-refus", TEXTE_TROP_GROS]);
+  if (!actif || !(actif.id.startsWith("screen-parent") || actif.id === "screen-journee") || !lignes.length) { el.remove(); return; }
+  el.replaceChildren(...lignes.map(([classe, texte]) => {
+    const l = document.createElement("div");
+    l.className = classe;
+    l.textContent = texte;
+    return l;
+  }));
+  // Sous la barre du titre : au-dessus, les boutons globaux (⚙️…) la couvriraient.
+  const barre = actif.querySelector(":scope > .barre-haut");
+  if (barre) { if (barre.nextElementSibling !== el) barre.after(el); }
+  else if (actif.firstElementChild !== el) actif.prepend(el);
+}
+// Une clé que la tablette n'a pas pu publier (cf. Synchro.tropGros) : la copie du téléphone est ancienne.
+const CLES_PAR_ECRAN = { "screen-parent-historique": ["historique"], "screen-parent-seances": ["historique", "journee"] };
+function ecranLitCleTropGrosse(id) {
+  try {
+    if (!estTelephoneParent() || typeof Synchro.tropGros !== "function" || !profilActifId()) return false;
+    return (CLES_PAR_ECRAN[id] || []).some(nom => Synchro.tropGros(cle(nom)));
+  } catch (e) { return false; }
+}
+function montrerMessageSynchro(texte) {
+  messageSynchro = { texte, refus: [TEXTE_REFUS_SYNCHRO, TEXTE_REFUS_COMMANDE, TEXTE_REFUS_OUBLI].includes(texte) };
+  clearTimeout(minuterieMessageSynchro);
+  minuterieMessageSynchro = setTimeout(() => { messageSynchro = null; majRepereSynchro(); }, messageSynchro.refus ? 12000 : 5000);
+  majRepereSynchro();
+}
+
+async function delierCeTelephoneConfirme() {
+  if (!confirm("Délier ce téléphone ? Sa clé et sa copie des données seront effacées.")) return;
+  try { await Synchro.delierCeTelephone(); } catch (e) { noterJournal("synchro", "déliaison : " + (e && e.message)); }
 }
 
 // Les dernières entrées du journal technique (cf. noterJournal()), la plus
@@ -5550,15 +6184,36 @@ function exporterDonneesAppareil() {
   const donnees = {};
   for (let i = 0; i < localStorage.length; i++) {
     const cle = localStorage.key(i);
+    // Rôle, files et positions de synchro : propres à cet appareil, jamais transportés.
+    if (cle.startsWith("acolyte_synchro_")) continue;
     donnees[cle] = localStorage.getItem(cle);
   }
+  const nom = "acolyte-sauvegarde-" + new Date().toISOString().slice(0, 10) + ".json";
   const blob = new Blob([JSON.stringify(donnees, null, 2)], { type: "application/json" });
+  // Téléphone : la feuille de partage (« Enregistrer dans Fichiers », Drive, e-mail…) marche
+  // aussi dans l'app installée sur iPhone, où un téléchargement ne mène nulle part.
+  if (estTelephoneParent()) {
+    try {
+      const fichier = new File([blob], nom, { type: "application/json" });
+      if (navigator.canShare && navigator.canShare({ files: [fichier] })) {
+        exempterArrierePlan();
+        navigator.share({ files: [fichier], title: "Sauvegarde Acolyte" })
+          .catch(e => { if (e && e.name !== "AbortError") telechargerFichier(blob, nom); });
+        return;
+      }
+    } catch (e) {}
+  }
+  telechargerFichier(blob, nom);
+}
+function telechargerFichier(blob, nom) {
   const url = URL.createObjectURL(blob);
   const lien = document.createElement("a");
   lien.href = url;
-  lien.download = "acolyte-sauvegarde-" + new Date().toISOString().slice(0, 10) + ".json";
+  lien.download = nom;
+  exempterArrierePlan();
   lien.click();
-  URL.revokeObjectURL(url);
+  // Pas tout de suite : certains navigateurs (Firefox sur Android) lisent l'adresse après le clic.
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 // Écrase le localStorage de cet appareil avec le contenu d'un fichier
@@ -5570,7 +6225,13 @@ function importerDonneesAppareil(fichier) {
     let donnees;
     try { donnees = JSON.parse(lecteur.result); } catch (e) { alert("Fichier invalide."); return; }
     if (!confirm("Remplacer les données actuelles de cet appareil par celles de ce fichier ?")) return;
-    Object.entries(donnees).forEach(([cle, valeur]) => { try { localStorage.setItem(cle, valeur); } catch (e) {} });
+    Object.entries(donnees).forEach(([cle, valeur]) => {
+      if (cle.startsWith("acolyte_synchro_")) return;
+      try { localStorage.setItem(cle, valeur); } catch (e) {}
+    });
+    // Tablette reliée : les données restaurées partent vers les téléphones.
+    try { if (roleSynchro() === "tablette" && typeof Synchro.republierTout === "function") Synchro.republierTout(); }
+    catch (e) { noterJournal("synchro", "republication impossible"); }
     location.href = location.pathname;
   };
   lecteur.readAsText(fichier);
@@ -5602,8 +6263,14 @@ function construireParentRoutines() {
 // validation parent (mêmes éléments DOM), mais sans redemander le code
 // (déjà dans l'espace parent authentifié) et avec une action différente
 // à la confirmation (cf. confirmerRelanceRoutine, pas de nouvelle étoile).
+// Relance en cours sur le téléphone : les tâches à défaire, sinon `null`.
+let relanceTelephone = null;
+// Les tâches faites montrées au parent : la tablette refuse si la routine a bougé depuis.
+let faitVuTelephone = [];
 function relancerRoutine(id) {
   routineActuelleId = id;
+  relanceTelephone = estTelephoneParent() ? new Set() : null;
+  if (relanceTelephone) ecranAvantValidation = "screen-parent-routines";
   const routine = routineParId(id);
   document.getElementById("validation-sous-titre").textContent = "Relancer « " + routine.nom + " ».";
   document.getElementById("pavecode-wrap").classList.add("hidden");
@@ -5623,24 +6290,64 @@ function relancerRoutine(id) {
 // ne repassent à faux que si c'est "Aller se coucher" qu'on rouvre — cf.
 // construireMenu() : c'est la seule routine qui conditionne la journée
 // "finie".
-function confirmerRelanceRoutine() {
+// Sans écran, sans son ni vibration : aussi exécutée sur commande d'un
+// téléphone (cf. Synchro.surCommande("relancer-routine") dans demarrer()).
+// `tachesADefaire` sont retirées de `fait` comme les décocher dans la liste
+// de correction (cf. construireCorrection()), puis même règle que la
+// confirmation à l'écran.
+// Commande d'un téléphone : la journée est lue telle quelle, sans changer de jour
+// (une commande d'hier soir ne défait pas la routine finie ce matin).
+function relancerDepuisTelephone(d) {
+  let journee = null;
+  try { journee = JSON.parse(localStorage.getItem(cle("journee"))); } catch (e) {}
+  if (!relanceToujoursValable(journee, d, cleJour())) return { ok: false, raison: "change" };
+  return relancerRoutineSansEcran(d.routineId, d.tachesADefaire);
+}
+
+function relancerRoutineSansEcran(routineId, tachesADefaire) {
+  const routine = typeof routineId === "string" ? routineParId(routineId) : null;
+  if (!routine) return { ok: false, raison: "introuvable" };
   const etat = chargerEtat();
-  const etatR = etat.routines[routineActuelleId];
-  const routine = routineParId(routineActuelleId);
+  const etatR = etat.routines[routineId];
+  if (!etatR) return { ok: false, raison: "introuvable" };
+  const aDefaire = Array.isArray(tachesADefaire) ? tachesADefaire : [];
+  etatR.fait = etatR.fait.filter(id => !aDefaire.includes(id));
   const toutFait = routine.taches.every(t => etatR.fait.includes(t.id));
   if (etatR.valide && !toutFait) {
     etatR.valide = false;
     for (let i = etat.planning.length - 1; i >= 0; i--) {
       const it = etat.planning[i];
-      if (it.type === "routine" && it.id === routineActuelleId && it.fait) { delete it.fait; break; }
+      if (it.type === "routine" && it.id === routineId && it.fait) { delete it.fait; break; }
     }
-    if (routineActuelleId === "soir") {
+    if (routineId === "soir") {
       etat.journeeFaite = false;
       try { localStorage.removeItem(cle("reveil")); } catch (e) {}
     }
   }
   sauverEtat(etat);
-  synchroniserAvatar(etat);
+  return { ok: true };
+}
+
+// Les coches de la liste sont déjà enregistrées une à une (cf.
+// construireCorrection()) : les tâches décochées sont celles absentes de `fait`.
+function confirmerRelanceRoutine() {
+  if (relanceTelephone) {
+    // La journée vit sur la tablette : elle relance elle-même (cf. relancerRoutineSansEcran()).
+    let jour = null;
+    try { const j = JSON.parse(localStorage.getItem(cle("journee"))); jour = j && typeof j.jour === "string" ? j.jour : null; } catch (e) {}
+    try { Synchro.envoyerCommande("relancer-routine", { routineId: routineActuelleId, tachesADefaire: [...relanceTelephone], jour, faitVu: faitVuTelephone.slice() }); }
+    catch (e) { noterJournal("synchro", "commande impossible"); }
+    relanceTelephone = null;
+    routineActuelleId = null;
+    construireParentRoutines();
+    afficherEcran("screen-parent-routines");
+    montrerMessageSynchro("Envoyé à la tablette");
+    return;
+  }
+  const routine = routineParId(routineActuelleId);
+  const fait = chargerEtat().routines[routineActuelleId].fait;
+  relancerRoutineSansEcran(routineActuelleId, routine.taches.map(t => t.id).filter(id => !fait.includes(id)));
+  synchroniserAvatar(chargerEtat());
   jouerSon();
   if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
   routineActuelleId = null;
@@ -7575,13 +8282,24 @@ function allerValidationArrivee() {
 // confirmer l'arrivée tient lieu de déverrouillage, mais la pièce n'est
 // donnée (`ajouterPieces()`) que quand l'enfant tape lui-même le coffre
 // (cf. `avantOuverture` dans `ouvrirCoffre()`/`ouvrirCadenasCoffre()`).
+// Un parent a pu valider l'activité depuis un téléphone pendant que
+// l'enfant y était (cf. finActivite()) : sa pièce n'est donnée qu'une fois.
+// Son coffre en attente est celui que l'enfant ouvre ici ; déjà ouvert, la
+// pièce est acquise et l'enfant revient à sa liste.
 function terminerAventure(a) {
   aventureActuelleId = null;
   const etat = chargerEtat();
-  marquerItemFait(etat, "aventure", a.id);
+  const fin = finActivite(etat.planning, a.id, chargerCoffres(), cleJour());
+  if (fin.index !== -1) etat.planning[fin.index].fait = true;
   sauverEtat(etat);
-  if (a.recompensePieces > 0) {
-    ouvrirCoffre(null, null, () => construireMenu(), () => remplirCoffrePiece(a.lieu, a.recompensePieces));
+  if (a.recompensePieces > 0 && fin.piece) {
+    ouvrirCoffre(null, null, () => construireMenu(), () => {
+      if (!fin.coffre) return remplirCoffrePiece(a.lieu, a.recompensePieces);
+      const r = retirerCoffre(chargerCoffres(), fin.coffre);
+      if (!r.trouve) return remplirCoffrePiece(a.lieu, 0);
+      sauverCoffres(r.liste);
+      return remplirCoffrePiece(a.lieu, fin.coffre.pieces);
+    });
     return;
   }
   construireMenu();
@@ -7608,7 +8326,9 @@ function reinitialiserTout() {
 // Reset protégé par appui long (~900ms) : un tap accidentel ne doit jamais
 // effacer la progression du jour. Remplit visuellement le bouton pendant
 // l'appui pour que l'intention soit claire avant que ça se déclenche.
-function protegerParAppuiLong(bouton, action, duree = 900) {
+// `vibrer: false` : pas de vibration au déclenchement (✓ sur un téléphone,
+// qui ne valide rien tant que la tablette n'a pas accepté).
+function protegerParAppuiLong(bouton, action, duree = 900, vibrer = true) {
   let minuteur = null;
   const annuler = () => { clearTimeout(minuteur); minuteur = null; bouton.classList.remove("maintien"); };
   const demarrer = (ev) => {
@@ -7616,7 +8336,7 @@ function protegerParAppuiLong(bouton, action, duree = 900) {
     bouton.classList.add("maintien");
     minuteur = setTimeout(() => {
       annuler();
-      if (navigator.vibrate) navigator.vibrate(60);
+      if (vibrer && navigator.vibrate) navigator.vibrate(60);
       action();
     }, duree);
   };
@@ -7736,15 +8456,26 @@ function majHorloge() {
 // ouverte — coupé en mode édition pour ne pas effacer sous la main d'un
 // parent un `<input type="time">` en cours de saisie (cf.
 // definirHeureItemPlanning/construireJournee).
-// Nouvelle version publiée en attente (cf. "controllerchange" plus bas) :
-// rechargée sur la liste ou l'écran dodo, ou au retour à la liste
-// (`auRetourALaListe`, cf. construireMenu()).
+// Nouvelle version publiée en attente (cf. "controllerchange" plus bas),
+// ou données appliquées depuis un téléphone (cf. Synchro.surDonneesAppliquees
+// dans demarrer()) : rechargée sur la liste ou l'écran dodo, ou au retour à
+// la liste (`auRetourALaListe`, cf. construireMenu()) — jamais au milieu
+// d'une routine, d'un trajet ou de l'espace parent.
 let nouvelleVersionEnAttente = false;
-function rechargerSiNouvelleVersion(auRetourALaListe) {
-  if (!nouvelleVersionEnAttente) return false;
+let donneesDistantesEnAttente = false;
+function rechargerSiEnAttente(auRetourALaListe) {
+  if (!nouvelleVersionEnAttente && !donneesDistantesEnAttente) return false;
   const ecran = document.querySelector(".screen.active");
-  if (!auRetourALaListe && ecran && !["screen-menu", "screen-dodo"].includes(ecran.id)) return false;
-  rechargerPage("nouvelle version");
+  // Téléphone : jamais sur la liste ni le dodo ; une nouvelle version attend le pavé du code.
+  if (estTelephoneParent()) {
+    const calme = ecran && (ecran.id === "screen-synchro-attente"
+      || (ecran.id === "screen-validation" && !retourApresCode && !document.getElementById("pavecode-wrap").classList.contains("hidden")));
+    if (!calme) return false;
+  } else if (!auRetourALaListe && ecran && !["screen-menu", "screen-dodo"].includes(ecran.id)) return false;
+  // Données distantes seules : jamais pendant la lecture de la journée ni
+  // la question « habillé ? » ; repris au tick suivant (cf. tickHorloge()).
+  if (!auRetourALaListe && !nouvelleVersionEnAttente && (lectureJourneeEnCours() || questionHabille !== null)) return false;
+  rechargerPage(nouvelleVersionEnAttente ? "nouvelle version" : "données reçues d'un téléphone");
   return true;
 }
 
@@ -7756,16 +8487,21 @@ function rechargerSiNouvelleVersion(auRetourALaListe) {
 // à moitié.
 const JOUR_AU_DEMARRAGE = cleJour();
 function rechargerSiNouveauJour() {
-  if (cleJour() === JOUR_AU_DEMARRAGE) return false;
+  // Le téléphone ne commence pas la journée : il reçoit celle de la tablette.
+  if (estTelephoneParent() || cleJour() === JOUR_AU_DEMARRAGE) return false;
   rechargerPage("nouveau jour");
   return true;
 }
 
 function tickHorloge() {
   if (rechargerSiNouveauJour()) return;
+  if (donneesDistantesEnAttente && rechargerSiEnAttente()) return;
   majHorloge();
   const ecranJournee = document.getElementById("screen-journee");
   if (!journeeEnEdition && ecranJournee && ecranJournee.classList.contains("active")) construireJournee();
+  // Téléphone (toujours en modification) : minuit passé écran ouvert, ✓ disparaît
+  // tant que la tablette n'a pas envoyé la nouvelle journée.
+  else if (estTelephoneParent() && ecranJournee && ecranJournee.classList.contains("active") && jourConstructionJournee !== cleJour()) rafraichirEcranTelephone();
   // Liste du jour ouverte : un item se débloque tout seul à son
   // heure — sauf pendant la lecture de la journée, qui allume les cartes.
   // Jamais au tout premier tick (avant demarrer()) : seulement une liste
@@ -7823,7 +8559,8 @@ document.getElementById("btn-voix-accueil-3").onclick = () => dire(document.getE
 protegerParAppuiLong(document.getElementById("btn-reset-test"), reinitialiserTout);
 
 document.getElementById("btn-exporter-donnees").onclick = exporterDonneesAppareil;
-document.getElementById("btn-restaurer-choisir").onclick = () => document.getElementById("input-restaurer").click();
+document.getElementById("btn-exporter-donnees-telephone").onclick = exporterDonneesAppareil;
+document.getElementById("btn-restaurer-choisir").onclick = () => { exempterArrierePlan(); document.getElementById("input-restaurer").click(); };
 document.getElementById("input-restaurer").onchange = (ev) => {
   const fichier = ev.target.files[0];
   if (fichier) importerDonneesAppareil(fichier);
@@ -7851,7 +8588,7 @@ document.getElementById("btn-retour-menu").onclick = construireMenu;
 // (onglet « Semaine type ») : on revient à l'espace parent.
 document.getElementById("btn-retour-menu-journee").onclick = () => {
   ajoutEnLigne = null;
-  if (planningCibleEstAujourdhui()) { construireMenu(); return; }
+  if (planningCibleEstAujourdhui() && !estTelephoneParent()) { construireMenu(); return; }
   if (planningCible.jourSemaine || planningCible.trame) { construireEspaceParent(); afficherEcran("screen-parent"); return; }
   construireParentPlanningJournees();
   afficherEcran("screen-parent-planning-journees");
@@ -7917,6 +8654,23 @@ document.getElementById("btn-emoji-picker-fermer").onclick = fermerSelecteurEmoj
 
 document.getElementById("btn-retour-parent-appareil").onclick = () => { construireEspaceParent(); afficherEcran("screen-parent"); };
 document.getElementById("btn-nouvel-enfant").onclick = ouvrirNouveauProfilDepuisAppareil;
+document.getElementById("btn-telephones-parents").onclick = ouvrirTelephonesParents;
+document.getElementById("btn-retour-parent-telephones").onclick = () => { construireParentAppareil(); afficherEcran("screen-parent-appareil"); };
+document.getElementById("btn-relier-telephone").onclick = relierUnTelephone;
+document.getElementById("btn-changer-cle").onclick = changerCleDeLaFamille;
+document.getElementById("btn-relier-tablette").onclick = () => ouvrirRelier();
+// Appareil déjà configuré (lien #relier= invalide ouvert sur une tablette) : retour à son démarrage normal.
+document.getElementById("btn-retour-relier").onclick = () => { arreterScanRelier(); if (profilActifId()) rechargerPage("retour de la liaison"); else ouvrirAccueil(false); };
+document.getElementById("btn-relier-scanner").onclick = demarrerScanRelier;
+document.getElementById("btn-relier-coller").onclick = () => relierDepuisTexte(document.getElementById("relier-texte").value);
+document.getElementById("btn-delier-telephone").onclick = delierCeTelephoneConfirme;
+document.getElementById("btn-delier-telephone-appareil").onclick = delierCeTelephoneConfirme;
+// Lien #relier= ouvert alors que l'app est déjà affichée : pas de rechargement, seul le fragment change.
+window.addEventListener("hashchange", () => {
+  if (!location.hash.startsWith("#relier=")) return;
+  if (roleSynchro() === "tablette") { history.replaceState(null, "", location.pathname + location.search); return; }
+  ouvrirLienRelier(location.href);
+});
 
 // Vers "Cet appareil" si on vient de l'espace parent ("+ Nouvel
 // enfant"), vers le dernier écran de l'accueil sinon (tout premier
@@ -8013,10 +8767,19 @@ if ("serviceWorker" in navigator) {
     if (!avaitUneVersion) return;
     noterJournal("nouvelle version", "en attente de la liste ou du dodo");
     nouvelleVersionEnAttente = true;
-    rechargerSiNouvelleVersion();
+    rechargerSiEnAttente();
   });
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("sw.js").catch(() => {});
+  });
+  // Notification 🆘 touchée alors que l'app était ouverte (cf. sw.js,
+  // notificationclick) : sur le téléphone, retour au pavé du code, comme à
+  // chaque ouverture. Sans effet sur une tablette ou un appareil non relié.
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    try {
+      if (!e.data || e.data.type !== "verrouiller") return;
+      reverrouillerTelephone(false);
+    } catch (err) { noterJournal("synchro", "verrouillage impossible"); }
   });
 }
 
@@ -8036,6 +8799,17 @@ setInterval(tickMinuteurGlobal, 1000);
 // pour un enfant seul devant la tablette — dernier recours seulement,
 // `chargerEtat()` répare déjà les cas courants sans perdre la journée.
 (function demarrer() {
+  // Lien de liaison (QR scanné par l'appareil photo) : avant tout le reste,
+  // pour que la clé quitte l'adresse au plus vite. Une tablette déjà
+  // reliée l'ignore et démarre normalement.
+  try {
+    if (location.hash.startsWith("#relier=")) {
+      if (roleSynchro() !== "tablette") { ouvrirLienRelier(location.href); return; }
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  } catch (e) {}
+  // Téléphone d'un parent : l'espace parent seulement, derrière le code.
+  if (estTelephoneParent()) { demarrerTelephone(); return; }
   // Atteint uniquement via ?restaurer=1 (jamais montré sans, pour ne
   // jamais exposer ce chemin à un enfant qui tape au hasard) : restaure
   // une sauvegarde avant même le reste du boot, cf. screen-restaurer et
@@ -8050,7 +8824,23 @@ setInterval(tickMinuteurGlobal, 1000);
   // de première configuration plutôt que le filet de sécurité générique,
   // qui présuppose lui aussi un profil (cf. son propre appel à `cle()`
   // dans le catch plus bas).
+  // Avant la garde du profil : une tablette configurée puis reliée sans rechargement est déjà protégée.
+  try {
+    if (globalThis.Synchro) {
+      Synchro.surCommande("relancer-routine", d => relancerDepuisTelephone(d));
+      Synchro.surCommande("valider-oubli", d => (validerOubliSurTablette(d) ? { ok: true } : { ok: false, raison: "change" }));
+      Synchro.surDonneesAppliquees(() => { donneesDistantesEnAttente = true; rechargerSiEnAttente(); });
+      if (typeof Synchro.surVerification === "function") Synchro.surVerification(verifierPropositionTablette);
+    }
+  } catch (e) { noterJournal("synchro", "démarrage impossible"); }
   if (!profilActifId()) { ouvrirAccueil(false); return; }
+  // Synchro : sans rôle, Synchro.demarrer ne fait rien (comme la v27).
+  try {
+    if (globalThis.Synchro) {
+      const p = profilActif();
+      Synchro.demarrer({ prefixe: p.prefixe, profilId: profilActifId(), prenom: p.prenom });
+    }
+  } catch (e) { noterJournal("synchro", "démarrage impossible"); }
   try {
     // Avant toute chose : calques d'avatar + prénom du profil actif dans
     // le DOM (cf. appliquerProfilAuDom()) — les écrans qui suivent

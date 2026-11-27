@@ -1,0 +1,7 @@
+# Copier en .dev.vars (ignoré par git) pour `wrangler dev`
+# Repli hors juridiction UE : dev local uniquement, jamais en production
+JURIDICTION_LOCALE=1
+# Clés VAPID : voir README.md, section « Clés VAPID »
+VAPID_PUBLIQUE=
+VAPID_PRIVEE=
+VAPID_SUJET=mailto:parent@exemple.invalid

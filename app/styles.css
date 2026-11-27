@@ -1357,3 +1357,64 @@ html { font-size: clamp(16px, 1.6vw + 12px, 19px); }
 .journal-technique { margin-top: 4px; font-size: 13px; color: var(--text-mute); max-height: 50vh; overflow-y: auto; }
 .journal-ligne { padding: 4px 0; border-bottom: 1px solid var(--surface); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .journal-erreur { color: var(--rouge); }
+
+/* Téléphone d'un parent (cf. majRepereSynchro()) : ce qui attend encore la
+   tablette, et le dernier message, en petite bande en haut de l'écran. */
+#synchro-repere { margin: -6px 0 12px; font-size: 14px; font-weight: 700; line-height: 1.35; flex-shrink: 0; }
+#synchro-repere > div { padding: 6px 10px; background: var(--surface-raised); color: var(--text-soft); border: 2px solid var(--outline); }
+#synchro-repere > div + div { margin-top: 4px; }
+#synchro-repere .synchro-message { color: var(--text); }
+#synchro-repere .synchro-refus { color: var(--rouge-edge); background: #5A2E33; }
+/* « Cet appareil » sur le téléphone : tout le reste est caché. */
+.hidden-telephone { display: none !important; }
+
+/* ---------- Espace parent sur un téléphone (≤ 480 px) ----------
+   Le téléphone d'un parent ouvre le même espace parent que la tablette
+   (cf. estTelephoneParent() dans app.js). Ce bloc ne touche que les écrans
+   parent, validation (pavé du code), relier et attente : la tablette
+   (≥ 1024 px) et l'espace enfant gardent exactement leur mise en page.
+   Au doigt : cibles d'au moins 44 px, aucune largeur fixe qui déborde. */
+@media (max-width: 480px) {
+  /* Le rouage fixé en haut à gauche (« espace parent ») recouvrirait la
+     flèche de retour ; sur un écran parent, il n'a de toute façon plus
+     d'objet. */
+  body:has(.screen.active:is([id^="screen-parent"], #screen-validation, #screen-relier, #screen-synchro-attente)) #btn-espace-parent { display: none; }
+
+  [id^="screen-parent"], #screen-validation, #screen-relier, #screen-synchro-attente { padding: 12px 14px 24px; }
+  [id^="screen-parent"] .barre-haut { gap: 10px; justify-content: flex-start; }
+  [id^="screen-parent"] .prenom-actif { font-size: 21px; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
+
+  /* Cibles tactiles */
+  :is([id^="screen-parent"], #screen-validation, #screen-relier, #screen-synchro-attente) :is(.btn-mini-edition) { width: 44px; min-width: 44px; height: 44px; flex-shrink: 0; }
+  [id^="screen-parent"] .input-heure-journee { height: 44px; font-size: 16px; }
+  [id^="screen-parent"] .chip-entourage,
+  [id^="screen-parent"] .nr-lieu-btn,
+  [id^="screen-parent"] .btn-toggle-minuteur,
+  [id^="screen-parent"] .btn-ajout-planning { min-height: 44px; }
+  [id^="screen-parent"] .tache-parent-texte,
+  [id^="screen-parent"] .tache-parent-emoji,
+  [id^="screen-parent"] .tache-parent-minuteur-duree { min-height: 44px; }
+  /* 16 px : iOS ne zoome pas la page à la prise de focus d'un champ. */
+  [id^="screen-parent"] input:not([type="checkbox"]):not([type="radio"]),
+  [id^="screen-parent"] select,
+  [id^="screen-parent"] textarea { font-size: 16px; }
+  [id^="screen-parent"] input:not([type="checkbox"]):not([type="radio"]),
+  [id^="screen-parent"] select { min-height: 44px; }
+
+  /* Formulaire d'une routine : le texte de la tâche prend la place, la case
+     « glisser pour valider » passe sous la ligne. */
+  [id^="screen-parent"] .texte-consigne { font-size: 17px; text-align: left; }
+  [id^="screen-parent"] .tache-parent-texte { flex-basis: 0; min-width: 90px; }
+  [id^="screen-parent"] .tache-parent-corps-case { flex-basis: calc(100% - 32px); margin-left: 32px; min-height: 44px; font-size: 14px; }
+  [id^="screen-parent"] .tache-parent-minuteur { margin-left: 32px; }
+}
+
+/* Clavier ouvert : la fenêtre devient basse (≈ 300–450 px). Le bouton fixé
+   en bas mangerait la moitié de la place et cacherait le champ en cours de
+   saisie ; il retombe alors à la fin du formulaire, qui défile. */
+@media (max-width: 480px) and (max-height: 560px) {
+  #btn-creer-routine, #btn-creer-aventure, #btn-creer-personne,
+  #btn-nouvelle-activite, #btn-nouvelle-routine, #btn-nouvelle-personne {
+    position: static; left: auto; right: auto; bottom: auto; max-width: none; margin: 12px 0 0; width: 100%;
+  }
+}

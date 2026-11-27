@@ -340,6 +340,23 @@ test("momentsDuJour : les activités du matin, de l'après-midi et du soir", () 
     "Demain, c'est dimanche. Une journée à la maison.");
 });
 
+test("relanceToujoursValable : même jour, aujourd'hui, et routine telle que le téléphone l'a vue", () => {
+  const journee = { jour: "2026-11-27", routines: { matin: { fait: ["a", "b"], valide: true } } };
+  const d = { routineId: "matin", jour: "2026-11-27", faitVu: ["b", "a"] };
+  assert.equal(J.relanceToujoursValable(journee, d, "2026-11-27"), true);
+  // Commande d'hier soir exécutée ce matin : la journée a changé.
+  assert.equal(J.relanceToujoursValable(journee, { ...d, jour: "2026-11-26" }, "2026-11-27"), false);
+  // Journée gardée d'hier, pas encore passée au jour suivant sur la tablette.
+  assert.equal(J.relanceToujoursValable({ ...journee, jour: "2026-11-26" }, { ...d, jour: "2026-11-26" }, "2026-11-27"), false);
+  // L'enfant a coché une tâche de plus depuis.
+  assert.equal(J.relanceToujoursValable(journee, { ...d, faitVu: ["a"] }, "2026-11-27"), false);
+  // Sans jour ni coches vues (ancienne commande), sans journée, routine absente : refusée.
+  assert.equal(J.relanceToujoursValable(journee, { routineId: "matin" }, "2026-11-27"), false);
+  assert.equal(J.relanceToujoursValable(null, d, "2026-11-27"), false);
+  assert.equal(J.relanceToujoursValable(journee, { ...d, routineId: "soir" }, "2026-11-27"), false);
+  assert.equal(J.relanceToujoursValable(journee, null, "2026-11-27"), false);
+});
+
 test("repereEcoule : un repas ou une info avec heure passe 15 min après", () => {
   assert.equal(J.repereEcoule({ type: "repas", id: "d", heure: "12:00" }, "12:14"), false);
   assert.equal(J.repereEcoule({ type: "repas", id: "d", heure: "12:00" }, "12:15"), true);
@@ -452,4 +469,137 @@ test("validerParParent : rien si la journée affichée n'est plus celle de l'ét
   assert.deepEqual(r.etat, etat);
   assert.equal(r.coffre, null);
   assert.equal(J.validerParParent(etat, 0, Object.assign({ jour: "2026-11-28" }, optsV)).etat.etoiles, 1);
+});
+
+// --- Validation d'un oubli depuis un téléphone (commande « valider-oubli ») ---
+const PLANNING_OUBLI = [
+  { type: "routine", id: "matin", heure: "07:30" },
+  { type: "aventure", id: "piscine", heure: "10:00" },
+  { type: "repas", id: "dejeuner" },
+  { type: "choix", options: ["parc", "piscine"], choisi: "piscine" },
+  { type: "aventure", id: "piscine", heure: "17:00" },
+  { type: "routine", id: "soir" },
+];
+
+test("designerOubli : type, id récompensé, rang parmi les mêmes, heure", () => {
+  assert.deepEqual(J.designerOubli(PLANNING_OUBLI, 0), { type: "routine", id: "matin", occurrence: 0, heure: "07:30" });
+  assert.deepEqual(J.designerOubli(PLANNING_OUBLI, 4), { type: "aventure", id: "piscine", occurrence: 1, heure: "17:00" });
+  assert.deepEqual(J.designerOubli(PLANNING_OUBLI, 3), { type: "choix", id: "piscine", occurrence: 0 });
+  assert.equal(J.designerOubli(PLANNING_OUBLI, 2), null);
+  assert.equal(J.designerOubli(PLANNING_OUBLI, 9), null);
+  assert.equal(J.designerOubli([{ type: "choix", options: ["parc"] }], 0), null);
+});
+
+test("ligneDeLOubli : retrouve la ligne quand d'autres lignes bougent", () => {
+  const d = J.designerOubli(PLANNING_OUBLI, 4);
+  assert.equal(J.ligneDeLOubli(PLANNING_OUBLI, d), 4);
+  // Une ligne ajoutée en tête, une autre retirée : même ligne, autre indice.
+  const bouge = [{ type: "aventure", id: "velo" }].concat(PLANNING_OUBLI.filter(it => it.type !== "repas"));
+  assert.equal(J.ligneDeLOubli(bouge, d), 4);
+  assert.equal(bouge[4].heure, "17:00");
+  // La piscine du matin retirée : son rang désigne celle du soir, l'heure le voit.
+  assert.equal(J.ligneDeLOubli(PLANNING_OUBLI.filter((_, i) => i !== 1), J.designerOubli(PLANNING_OUBLI, 1)), -1);
+  // Celle du soir, plus que seule de son espèce : le rang 1 n'existe plus.
+  assert.equal(J.ligneDeLOubli(PLANNING_OUBLI.filter((_, i) => i !== 1), d), -1);
+  // L'heure a changé : ce n'est plus la ligne montrée.
+  assert.equal(J.ligneDeLOubli(PLANNING_OUBLI.map((it, i) => (i === 4 ? { ...it, heure: "18:00" } : it)), d), -1);
+  // Le moment au choix a changé d'activité : introuvable.
+  const autreChoix = PLANNING_OUBLI.map((it, i) => (i === 3 ? { ...it, choisi: "parc" } : it));
+  assert.equal(J.ligneDeLOubli(autreChoix, J.designerOubli(PLANNING_OUBLI, 3)), -1);
+  for (const mauvais of [null, {}, { type: "routine", id: "matin" }, { type: "routine", id: "matin", occurrence: -1 }, { type: "routine", id: 3, occurrence: 0 }]) {
+    assert.equal(J.ligneDeLOubli(PLANNING_OUBLI, mauvais), -1);
+  }
+});
+
+test("oubliToujoursValable : aujourd'hui des deux côtés, ligne présente et encore validable", () => {
+  const journee = { jour: "2026-11-27", planning: PLANNING_OUBLI };
+  const d = Object.assign({ jour: "2026-11-27" }, J.designerOubli(PLANNING_OUBLI, 1));
+  assert.equal(J.oubliToujoursValable(journee, d, "2026-11-27", estCoucherV), true);
+  // C2 : la commande d'hier soir arrive sur la journée de ce matin.
+  assert.equal(J.oubliToujoursValable({ ...journee, jour: "2026-11-28" }, d, "2026-11-28", estCoucherV), false);
+  assert.equal(J.oubliToujoursValable(journee, { ...d, jour: "2026-11-26" }, "2026-11-27", estCoucherV), false);
+  // La tablette n'est pas encore passée à aujourd'hui.
+  assert.equal(J.oubliToujoursValable({ ...journee, jour: "2026-11-26" }, { ...d, jour: "2026-11-26" }, "2026-11-27", estCoucherV), false);
+  // Déjà faite (l'enfant vient de la finir), sautée, ou le coucher.
+  const faite = { ...journee, planning: PLANNING_OUBLI.map((it, i) => (i === 1 ? { ...it, fait: true } : it)) };
+  assert.equal(J.oubliToujoursValable(faite, d, "2026-11-27", estCoucherV), false);
+  const sautee = { ...journee, planning: PLANNING_OUBLI.map((it, i) => (i === 1 ? { ...it, passe: true } : it)) };
+  assert.equal(J.oubliToujoursValable(sautee, d, "2026-11-27", estCoucherV), false);
+  const coucher = Object.assign({ jour: "2026-11-27" }, J.designerOubli(PLANNING_OUBLI, 5));
+  assert.equal(J.oubliToujoursValable(journee, coucher, "2026-11-27", estCoucherV), false);
+  // Retirée.
+  assert.equal(J.oubliToujoursValable({ ...journee, planning: PLANNING_OUBLI.filter((_, i) => i !== 1) }, d, "2026-11-27", estCoucherV), false);
+  assert.equal(J.oubliToujoursValable(null, d, "2026-11-27", estCoucherV), false);
+  assert.equal(J.oubliToujoursValable(journee, { type: "aventure", id: "piscine", occurrence: 0 }, "2026-11-27", estCoucherV), false);
+});
+
+test("validerParParent : la ligne validée garde la trace du parent", () => {
+  const etat = { planning: [{ type: "aventure", id: "piscine" }], routines: {}, etoiles: 0 };
+  assert.equal(J.validerParParent(etat, 0, optsV).etat.planning[0].valideParParent, true);
+});
+
+test("finActivite : sans validation d'un parent, la ligne est faite et la pièce donnée", () => {
+  const planning = [{ type: "aventure", id: "piscine" }, { type: "aventure", id: "piscine" }];
+  assert.deepEqual(J.finActivite(planning, "piscine", [], "2026-11-27"), { index: 0, coffre: null, piece: true });
+  // Activité hors de la liste, ou déjà faite par l'enfant : la pièce comme avant.
+  assert.deepEqual(J.finActivite([{ type: "aventure", id: "piscine", fait: true }], "piscine", [], "2026-11-27"), { index: -1, coffre: null, piece: true });
+  assert.deepEqual(J.finActivite([], "parc", [], "2026-11-27"), { index: -1, coffre: null, piece: true });
+});
+
+test("finActivite : validée par un parent pendant l'activité, une seule pièce", () => {
+  const coffre = { id: "piscine", nom: "Piscine", pieces: 1, jour: "2026-11-27" };
+  const valide = [{ type: "aventure", id: "piscine", fait: true, valideParParent: true }];
+  // Coffre encore fermé : c'est lui qu'on ouvre à la fin, pas une pièce en plus.
+  assert.deepEqual(J.finActivite(valide, "piscine", [{ ...coffre, jour: "2026-11-26" }, coffre], "2026-11-27"), { index: -1, coffre, piece: true });
+  // Coffre déjà ouvert : la pièce est acquise.
+  assert.deepEqual(J.finActivite(valide, "piscine", [], "2026-11-27"), { index: -1, coffre: null, piece: false });
+  assert.deepEqual(J.finActivite(valide, "piscine", [{ ...coffre, jour: "2026-11-26" }], "2026-11-27"), { index: -1, coffre: null, piece: false });
+  // Un moment au choix validé compte pareil.
+  const choix = [{ type: "choix", options: ["piscine"], choisi: "piscine", fait: true, valideParParent: true }];
+  assert.deepEqual(J.finActivite(choix, "piscine", [coffre], "2026-11-27"), { index: -1, coffre, piece: true });
+});
+
+test("ouvertureCoffreRoutine : l'étoile une seule fois, même validée entre-temps", () => {
+  const etat = { planning: [{ type: "routine", id: "matin" }, { type: "routine", id: "matin" }], routines: { matin: { fait: ["a"], valide: false, etoileDonnee: false } }, etoiles: 1 };
+  const avant = JSON.stringify(etat);
+  let r = J.ouvertureCoffreRoutine(etat, "matin");
+  assert.equal(r.etoile, true);
+  assert.equal(r.etat.etoiles, 2);
+  assert.equal(r.etat.routines.matin.etoileDonnee, true);
+  assert.deepEqual(r.etat.planning.map(it => !!it.fait), [true, false]);
+  assert.equal(JSON.stringify(etat), avant);
+  // Validée depuis un téléphone entre le code et l'ouverture du coffre.
+  const validee = J.validerParParent(etat, 0, optsV).etat;
+  assert.equal(validee.etoiles, 2);
+  r = J.ouvertureCoffreRoutine(validee, "matin");
+  assert.equal(r.etoile, false);
+  assert.equal(r.etat.etoiles, 2);
+  assert.equal(r.etat.routines.matin.valide, true);
+  assert.deepEqual(r.etat.planning.map(it => !!it.fait), [true, false]);
+});
+
+test("oubliToujoursValable : refusé pendant que l'enfant fait cette routine ou cette activité", () => {
+  const planning = [
+    { type: "aventure", id: "velo", heure: "10:00" },
+    { type: "routine", id: "prep", heure: "13:30" },
+    { type: "aventure", id: "velo", heure: "16:00" },
+    { type: "routine", id: "prep", heure: "15:30" },
+    { type: "choix", options: ["velo", "parc"], choisi: "velo" },
+  ];
+  const d = (i) => Object.assign({ jour: "2026-11-27" }, J.designerOubli(planning, i));
+  const avec = (enCours) => ({ jour: "2026-11-27", planning, enCours });
+  // Sans rien en cours : toutes passent.
+  for (const i of [0, 1, 2, 3, 4]) assert.equal(J.oubliToujoursValable(avec(undefined), d(i), "2026-11-27", estCoucherV), true, String(i));
+  // L'enfant fait une préparation : aucune des deux ne se valide, le vélo oui.
+  const prep = avec({ type: "routine", id: "prep" });
+  assert.equal(J.oubliToujoursValable(prep, d(1), "2026-11-27", estCoucherV), false);
+  assert.equal(J.oubliToujoursValable(prep, d(3), "2026-11-27", estCoucherV), false);
+  assert.equal(J.oubliToujoursValable(prep, d(0), "2026-11-27", estCoucherV), true);
+  // L'enfant est au vélo (trajet, arrivée…) : les deux sorties et le moment au choix qui l'a choisi.
+  const velo = avec({ type: "aventure", id: "velo", sens: "aller", etape: "trajet" });
+  for (const i of [0, 2, 4]) assert.equal(J.oubliToujoursValable(velo, d(i), "2026-11-27", estCoucherV), false, String(i));
+  assert.equal(J.oubliToujoursValable(velo, d(1), "2026-11-27", estCoucherV), true);
+  // Même id, autre type : pas en cours.
+  assert.equal(J.oubliEnCours({ type: "routine", id: "velo" }, { type: "aventure", id: "velo" }), false);
+  assert.equal(J.oubliEnCours(planning[0], null), false);
 });

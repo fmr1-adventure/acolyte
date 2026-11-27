@@ -339,7 +339,7 @@ Seule exception, quand un parent donne une heure à un élément et que
 cette heure ne colle pas avec sa place (une activité ajoutée en fin de
 journée puis mise à 10 h), l'élément rejoint sa place parmi les heures ;
 ailleurs, rien ne bouge. Pour aujourd'hui, l'éditeur montre le même
-« maintenant » que la liste de l'enfant. Pour aujourd'hui, ce qui est déjà fait
+« maintenant » que la liste de l'enfant, et ce qui est déjà fait
 est coché, et un parent peut **sauter** un élément (une sortie annulée)
 sans le retirer : il disparaît de la liste de l'enfant et se reprend d'un
 appui. À l'inverse, si l'enfant a oublié de cocher (ou si la tablette
@@ -457,12 +457,60 @@ boutons en bas : **code parent** et **cet appareil**.
   rechargements et les erreurs de l'appareil : en cas de souci, une photo
   de cet écran aide à comprendre ce qui s'est passé.
 
+## Les téléphones des parents
+
+La tablette reste l'appareil de l'enfant et celui qui fait foi. Les
+téléphones des parents peuvent s'y relier pour voir et régler **tout
+l'espace parent** à distance : préparer le planning, relancer une
+routine, changer une récompense, lire les journées et les séances.
+
+- **Relier un téléphone** — sur la tablette, Cet appareil →
+  **Téléphones des parents** → **Relier un téléphone** affiche un QR
+  code. Sur le téléphone, on installe d'abord l'app sur l'écran
+  d'accueil, puis **Relier à une tablette** et on scanne le QR code. Le
+  lien peut aussi se copier-coller.
+- **Le code parent est demandé sur le téléphone aussi**, à chaque
+  ouverture et à chaque retour sur l'app, au cas où l'enfant s'en
+  empare.
+- **La tablette décide.** Une modification faite sur un téléphone part
+  vers la tablette, qui l'applique. Tant qu'elle ne l'a pas reçue, le
+  téléphone affiche « en attente de la tablette ». Si le même réglage a
+  changé entre-temps sur la tablette, le téléphone remet la valeur de la
+  tablette et l'explique : « Ce réglage a changé sur la tablette
+  entre-temps, refais ta modification ». La tablette n'attend jamais le
+  réseau et ne montre jamais d'erreur à l'enfant.
+- **Valider un oubli depuis le téléphone passe par la tablette** : un
+  appui long sur ✓ dans « Ma journée » lui demande de valider l'élément,
+  qui reste « en attente de la tablette » jusqu'à sa réponse. Si la
+  journée a changé entre-temps (l'enfant l'a fait, ou minuit est passé),
+  le téléphone l'explique : « La tablette n'a pas pu valider : la journée
+  a changé entre-temps. »
+- **Avant le réveil**, la journée du jour se prépare depuis le téléphone
+  comme un jour à venir ; une fois l'enfant réveillé, on modifie
+  directement la journée en cours.
+- **🆘** — quand l'enfant demande de l'aide sur la tablette, les
+  téléphones reliés reçoivent une notification (« 🆘 … a besoin d'aide »,
+  avec la routine). La toucher ouvre l'app sur le code parent. Il faut
+  avoir touché **Activer les alertes** une fois sur le téléphone.
+- **Sauvegarde depuis un téléphone** — si la tablette est perdue ou
+  cassée, un téléphone relié exporte une sauvegarde complète
+  (**Exporter une sauvegarde**), à importer sur la nouvelle tablette.
+  Il faut le faire **avant** de relier ce téléphone à une autre tablette.
+- **Délier un téléphone** efface sa copie ; **Changer la clé de la
+  famille**, sur la tablette, délie tous les téléphones d'un coup.
+
+Tout ce qui passe par internet est **chiffré sur la tablette et sur les
+téléphones** : le serveur relais (hébergé en Europe) ne transporte que
+des paquets qu'il ne peut pas lire, sans prénom ni contenu en clair.
+
 ## En bref, côté technique
 
 Installée une fois sur la tablette, l'application continue de
-fonctionner **sans connexion internet**. Pas de compte à créer, pas de
-donnée envoyée à un serveur : tout reste sur la tablette. Si elle ne peut
-vraiment pas se charger (ni copie sur la tablette, ni connexion), elle
+fonctionner **sans connexion internet**. Pas de compte à créer. Sans
+téléphone relié, rien n'est envoyé à un serveur : tout reste sur la
+tablette. Avec des téléphones reliés, seuls des paquets chiffrés de bout
+en bout transitent par le relais (cf. « Les téléphones des parents »).
+Si l'app ne peut vraiment pas se charger (ni copie sur la tablette, ni connexion), elle
 affiche « Acolyte n'arrive pas à se charger » avec un bouton
 « Réessayer », jamais un écran noir.
 

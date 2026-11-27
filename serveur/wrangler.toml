@@ -1,0 +1,16 @@
+name = "acolyte-serveur"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# Origines autorisées (CORS et WebSocket) : l'app publiée et l'app de test ; en dev, .dev.vars les remplace
+# Ne jamais poser JURIDICTION_LOCALE en production : le repli hors juridiction UE n'est permis qu'en dev local (.dev.vars) et en tests
+[vars]
+ORIGINES = "https://fmr1-adventure.github.io,https://acolyte-test.acolyte-serveur.workers.dev"
+
+[[durable_objects.bindings]]
+name = "FAMILLE"
+class_name = "Famille"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Famille"]

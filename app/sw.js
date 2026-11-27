@@ -33,7 +33,12 @@
  * ci-dessous — jamais un problème en usage réel, seulement le tout
  * premier écran de configuration doit être en ligne.
  */
-const CACHE_NAME = "acolyte-v29";
+// Clé de famille et déchiffrement des alertes 🆘 (cf. synchro-cle.js, dans
+// le précache ci-dessous). Un échec ici ne doit jamais empêcher
+// l'installation : sans lui, une alerte s'affiche sans détail.
+try { importScripts("synchro-cle.js"); } catch (e) {}
+
+const CACHE_NAME = "acolyte-v32";
 const A_METTRE_EN_CACHE = [
   "./",
   "./index.html",
@@ -42,6 +47,11 @@ const A_METTRE_EN_CACHE = [
   "./trame.js",
   "./journee.js",
   "./recompenses.js",
+  "./synchro-cle.js",
+  "./synchro-coeur.js",
+  "./synchro.js",
+  "./vendor/qrcode-generator.js",
+  "./vendor/jsQR.js",
   "./app.js",
   "./manifest.json",
   "./assets/avatar/avatar-a-calecon.png",
@@ -95,6 +105,8 @@ function pageSecours() {
 }
 
 self.addEventListener("fetch", (event) => {
+  // Serveur de synchro (ex. GET /cle-vapid) : jamais servi depuis le cache de l'app.
+  if (new URL(event.request.url).origin !== self.location.origin) return;
   if (event.request.method !== "GET") return;
   const navigation = event.request.mode === "navigate";
   event.respondWith(
@@ -122,5 +134,37 @@ self.addEventListener("fetch", (event) => {
           return misAJour;
         })
     ).catch(() => (navigation ? pageSecours() : fetch(event.request)))
+  );
+});
+
+// 🆘 reçu du serveur (cf. synchro.js, envoyerAlerte) : le paquet est
+// déchiffré avec K lue dans IndexedDB. Une notification est toujours
+// montrée, sans détail si le paquet est illisible.
+const NOTIFICATION_AIDE_GENERIQUE = { titre: "🆘 Besoin d’aide sur la tablette", options: { tag: "acolyte-aide", renotify: true, requireInteraction: true } };
+
+self.addEventListener("push", (event) => {
+  let paquet = null;
+  try { paquet = event.data ? event.data.text() : null; } catch (e) {}
+  const contenu = self.SynchroCle
+    ? self.SynchroCle.notificationDuPaquet(paquet).catch(() => NOTIFICATION_AIDE_GENERIQUE)
+    : Promise.resolve(NOTIFICATION_AIDE_GENERIQUE);
+  event.waitUntil(contenu.then(({ titre, options }) => self.registration.showNotification(titre, options)));
+});
+
+// Toucher la notification : l'app déjà ouverte revient au pavé du code
+// (cf. app.js, message « verrouiller ») puis passe au premier plan ;
+// sinon elle s'ouvre (sur le téléphone, elle démarre sur le pavé du code).
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const accueil = new URL("./", self.registration.scope).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((fenetres) => {
+      const ouverte = fenetres.find((f) => f.url.startsWith(self.registration.scope) && "focus" in f);
+      if (ouverte) {
+        try { ouverte.postMessage({ type: "verrouiller" }); } catch (e) {}
+        return ouverte.focus();
+      }
+      return self.clients.openWindow(accueil);
+    })
   );
 });

@@ -2,7 +2,9 @@
 
 **Essayer l'app :** https://fmr1-adventure.github.io/acolyte/ — à ouvrir de
 préférence sur une tablette. Tout ce qui y est saisi (prénom, avatar,
-routines...) reste sur l'appareil, rien n'est envoyé à un serveur.
+routines...) reste sur l'appareil. Seule exception, si on relie les
+téléphones des parents : des paquets chiffrés de bout en bout, que le
+serveur relais ne peut pas lire.
 
 ## Contexte du projet
 
@@ -109,6 +111,11 @@ Détail technique : [`app/README.md`](app/README.md). En bref :
   séances (historique et notes des praticiennes). Les réglages tiennent
   en deux petits boutons : code parent, et cet appareil (profils et
   journal technique, utile pour comprendre un souci après coup).
+- **Téléphones des parents** : reliés à la tablette par un QR code, ils
+  voient et règlent tout l'espace parent (derrière le même code),
+  reçoivent une notification quand l'enfant appuie sur 🆘, et peuvent
+  exporter une sauvegarde si la tablette est perdue. La tablette reste
+  celle qui décide ; tout est chiffré de bout en bout.
 - **Reprise automatique** : quittée en pleine routine ou sortie, l'app
   rouvre là où on en était plutôt que de revenir à la liste. Sur une
   tablette jamais fermée, elle repart d'elle-même au changement de jour
@@ -167,6 +174,8 @@ reliés à l'app — seul l'avatar l'est.
   vocal).
 - Vrais décors de pièces dans l'app.
 - Récompense de fin de journée différenciée selon les étoiles gagnées.
+- Reprendre la famille sur une nouvelle tablette (perdue ou cassée) sans
+  passer par un fichier de sauvegarde.
 
 ## Structure du dépôt
 
@@ -190,6 +199,7 @@ acolyte/
 │   ├── design-handoff/           référence de design reçue (figée, à lire avant toute décision de flux/UI)
 │   ├── produit/                  décisions produit (concept, parcours, modèle de données) + fonctionnalites.md (vue d'ensemble tenue à jour)
 │   └── legacy/                   tout premier prototype (prénoms fictifs), conservé pour mémoire
+├── serveur/                      relais de synchro tablette ↔ téléphones (Cloudflare Worker, voir serveur/README.md)
 ├── tests/                        tests sans navigateur : node --test tests/*.test.js
 ├── scripts/                      génération procédurale + extraction de sprites (Python/Pillow)
 └── assets/
@@ -270,8 +280,14 @@ enfants :
    sur le même appareil ("Cet appareil" → "+ Nouvel enfant") si jamais
    deux enfants partagent exceptionnellement une tablette.
 
+6. **Téléphones des parents** (facultatif) : la synchro passe par un
+   serveur relais. Celui du projet ne sert que l'adresse officielle de
+   l'app ; sur un fork, il faut publier le sien (gratuit sur Cloudflare,
+   voir `serveur/README.md`) et y renseigner son adresse. Sans ça, l'app
+   marche exactement pareil, sans téléphones.
+
 Rien de tout ça ne touche au code : tout est stocké sur l'appareil
-(`localStorage`), jamais envoyé à un serveur ni au dépôt Git — voir
+(`localStorage`), jamais envoyé au dépôt Git ni, sans téléphone relié, à un serveur — voir
 `app/README.md` ("État et persistance") pour le détail technique. Éditer
 `app.js` reste utile pour des changements plus profonds (nouveaux
 vêtements, nouveau type d'écran...) mais n'est pas nécessaire pour

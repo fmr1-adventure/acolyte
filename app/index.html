@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <!-- Même numéro que VERSION_APP (app.js) et CACHE_NAME (sw.js), cf.
      verifierVersionPage() dans app.js. -->
-<meta name="acolyte-version" content="29">
+<meta name="acolyte-version" content="32">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Acolyte</title>
 <link rel="stylesheet" href="styles.css">
@@ -501,6 +501,10 @@
       <div class="accueil-emoji">👋</div>
       <div id="accueil-1-texte" class="texte-consigne"></div>
       <button class="btn-continuer" id="btn-accueil-1">Bonjour</button>
+      <!-- Pour le téléphone d'un parent : pas d'enfant ici, seulement la
+           liaison à la tablette (cf. ouvrirRelier()). Caché pour un ajout
+           d'enfant depuis l'espace parent. -->
+      <button class="btn-secondaire" id="btn-relier-tablette">📲 Relier à une tablette</button>
     </div>
   </div>
 
@@ -767,8 +771,76 @@
     <div id="parent-appareil-liste"></div>
     <button class="btn-continuer" id="btn-nouvel-enfant">➕ Nouvel enfant</button>
     <button class="btn-secondaire" id="btn-exporter-donnees">💾 Exporter les données de cet appareil</button>
+    <button class="btn-secondaire" id="btn-telephones-parents">📱 Téléphones des parents</button>
     <div class="groupe-journee-titre">JOURNAL TECHNIQUE</div>
     <div id="parent-appareil-journal" class="journal-technique"></div>
+    <!-- Téléphone d'un parent : à quelle tablette il est relié, et rien d'autre. -->
+    <div id="parent-appareil-telephone" class="hidden">
+      <div class="texte-consigne" id="parent-appareil-tablette"></div>
+      <div class="texte-consigne">Si la tablette est perdue ou cassée : exporte d'abord une sauvegarde ici, avant de relier ce téléphone à une autre tablette, puis importe-la sur la nouvelle tablette.</div>
+      <button class="btn-continuer" id="btn-exporter-donnees-telephone">💾 Exporter une sauvegarde</button>
+      <button class="btn-secondaire" id="btn-delier-telephone-appareil">Délier ce téléphone</button>
+    </div>
+  </div>
+
+  <!-- ============ Espace parent : téléphones des parents (tablette) ============
+       Relier un téléphone crée la famille sur le serveur la première fois
+       (cf. Synchro.creerFamille()), puis montre le lien en QR et en texte.
+       Le lien porte la clé dans le fragment, jamais envoyé au serveur web. -->
+  <div id="screen-parent-telephones" class="screen">
+    <div class="barre-haut">
+      <button class="btn-retour-ecran" id="btn-retour-parent-telephones" aria-label="Retour à Cet appareil">←</button>
+      <div class="prenom-actif">Téléphones des parents</div>
+      <div></div>
+    </div>
+    <div class="texte-consigne">Un téléphone relié voit et règle l'espace parent de cette tablette, et reçoit les alertes 🆘.</div>
+    <div class="texte-consigne" id="telephones-message"></div>
+    <button class="btn-continuer" id="btn-relier-telephone">Relier un téléphone</button>
+    <div id="telephones-lien" class="hidden">
+      <div class="texte-consigne">Sur le téléphone, scanne ce QR code avec l'appareil photo, ou colle le lien ci-dessous dans « Relier à une tablette ».</div>
+      <div id="telephones-qr" style="background:#fff; padding:12px; width:min(280px, 80vw); margin:12px auto;"></div>
+      <div class="champ-parent"><textarea id="telephones-lien-texte" rows="4" readonly></textarea></div>
+      <div class="texte-consigne">Le serveur ne voit que des paquets chiffrés : il ne lit ni prénom ni contenu.</div>
+      <button class="btn-secondaire" id="btn-changer-cle">🔑 Changer la clé de la famille</button>
+    </div>
+  </div>
+
+  <!-- ============ Relier ce téléphone à une tablette ============
+       Atteint depuis l'accueil (« Relier à une tablette ») ou par un lien
+       #relier= invalide. Sur iPhone/iPad hors de l'app installée, seul le
+       guide d'installation s'affiche : le stockage de Safari n'est pas
+       celui de l'app de l'écran d'accueil (cf. ouvrirRelier()). -->
+  <div id="screen-relier" class="screen">
+    <div class="barre-haut">
+      <button class="btn-retour-ecran" id="btn-retour-relier" aria-label="Retour">←</button>
+      <div class="prenom-actif">Relier à une tablette</div>
+      <div></div>
+    </div>
+    <div id="relier-installer" class="hidden">
+      <div class="texte-consigne">Installe d'abord l'app : Partager → Sur l'écran d'accueil. Ouvre ensuite Acolyte depuis l'écran d'accueil, puis « Relier à une tablette ».</div>
+    </div>
+    <div id="relier-choix">
+      <div class="texte-consigne">Sur la tablette : Espace parent → Cet appareil → Téléphones des parents.</div>
+      <button class="btn-continuer" id="btn-relier-scanner">📷 Scanner le QR code</button>
+      <video id="relier-video" class="hidden" playsinline muted style="display:block; width:min(320px, 90vw); margin:12px auto;"></video>
+      <label class="champ-parent">
+        <span>Ou colle le lien</span>
+        <textarea id="relier-texte" rows="4" placeholder="https://…#relier=…"></textarea>
+      </label>
+      <button class="btn-secondaire" id="btn-relier-coller">Relier</button>
+      <div class="texte-consigne" id="relier-message"></div>
+    </div>
+  </div>
+
+  <!-- ============ Téléphone relié, données pas encore reçues ============ -->
+  <div id="screen-synchro-attente" class="screen">
+    <div class="scene-centree">
+      <div class="accueil-emoji">📲</div>
+      <div class="texte-consigne" id="synchro-attente-texte">Relié ✓ — en attente de la tablette…</div>
+      <div id="synchro-attente-alertes"></div>
+      <div class="texte-consigne hidden" id="synchro-attente-installer">Ajoute l'app à l'écran d'accueil : menu ⋮ → Ajouter à l'écran d'accueil.</div>
+      <button class="btn-secondaire" id="btn-delier-telephone">Délier ce téléphone</button>
+    </div>
   </div>
 
   <!-- ============ Espace parent : nouvelle routine ============ -->
@@ -1276,6 +1348,9 @@
   </div>
 
 </div>
+<script src="synchro-cle.js"></script>
+<script src="synchro-coeur.js"></script>
+<script src="synchro.js"></script>
 <script src="semaine.js"></script>
 <script src="trame.js"></script>
 <script src="journee.js"></script>
