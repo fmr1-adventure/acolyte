@@ -93,7 +93,9 @@ rappelle ce qui est **déjà fait** ; en dessous, en grand, ce qu'on fait
 « maintenant » se lance : une chose à la fois — sauf les sorties, qui
 ont leur propre bouton (voir plus bas). Toucher une autre carte
 dit simplement son nom. Les repas sont des repères : ils s'affichent à
-leur place mais ne se « font » pas.
+leur place mais ne se « font » pas. Un repas (ou une info) qui a une
+heure passe tout seul dans « déjà fait » 15 minutes après cette heure :
+à 16 h, la liste n'annonce plus le déjeuner de midi.
 
 Quand une routine ou une activité est terminée, la liste avance toute
 seule. Une routine ou une activité qui a une heure dans le planning
@@ -332,15 +334,26 @@ activités et repas dans l'ordre, avec une couleur propre à chaque nature
 élément par sa poignée ⠿ et le fait glisser, au doigt ou à la souris : les
 autres s'écartent pour montrer où il va se poser, et le nouvel ordre est
 gardé dès qu'on le lâche (les flèches ▲▼ restent là pour un petit pas).
-Les heures ne réordonnent jamais la liste : c'est l'ordre choisi qui
-compte. Pour aujourd'hui, ce qui est déjà fait
+C'est l'ordre choisi qui compte : la liste ne se trie jamais toute seule.
+Seule exception, quand un parent donne une heure à un élément et que
+cette heure ne colle pas avec sa place (une activité ajoutée en fin de
+journée puis mise à 10 h), l'élément rejoint sa place parmi les heures ;
+ailleurs, rien ne bouge. Pour aujourd'hui, l'éditeur montre le même
+« maintenant » que la liste de l'enfant. Pour aujourd'hui, ce qui est déjà fait
 est coché, et un parent peut **sauter** un élément (une sortie annulée)
 sans le retirer : il disparaît de la liste de l'enfant et se reprend d'un
-appui. Un parent peut aussi régler une heure pour un ou plusieurs
+appui. À l'inverse, si l'enfant a oublié de cocher (ou si la tablette
+était déchargée), un parent **valide** l'élément d'un appui long sur ✓ :
+une routine compte comme faite et donne son étoile ; une activité qui
+rapporte une pièce laisse un **coffre** en haut de la liste de l'enfant
+(« 🎁 Un coffre t'attend »), qu'il ouvre lui-même pour recevoir sa pièce
+et la poser sur son chemin. Tant qu'il ne l'a pas ouvert, le coffre reste
+là, même les jours suivants, et la pièce ne compte pas. Le coucher, lui,
+reste à l'enfant. Un parent peut aussi régler une heure pour un ou plusieurs
 moments : affichée sur la carte de l'enfant, jamais lue à voix haute.
 Pour une routine ou une activité, l'heure compte : elle n'apparaît pas
-comme « maintenant » avant cette heure. Pour un repas ou une info, c'est
-une simple indication. Pour ajouter
+comme « maintenant » avant cette heure. Pour un repas ou une info, elle
+dit quand il passe : 15 minutes après, il n'est plus annoncé. Pour ajouter
 plusieurs éléments d'un coup, un parent peut aussi taper (ou dicter, au
 micro) une phrase comme « vélo 15h, goûter chez mamie 17h » : l'app
 reconnaît les heures et propose les activités correspondantes, à

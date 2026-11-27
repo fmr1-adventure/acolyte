@@ -339,3 +339,117 @@ test("momentsDuJour : les activités du matin, de l'après-midi et du soir", () 
   assert.equal(J.phraseJourAVenir("Demain, c'est dimanche.", items.slice(0, 1), estActivite, nomDe),
     "Demain, c'est dimanche. Une journée à la maison.");
 });
+
+test("repereEcoule : un repas ou une info avec heure passe 15 min après", () => {
+  assert.equal(J.repereEcoule({ type: "repas", id: "d", heure: "12:00" }, "12:14"), false);
+  assert.equal(J.repereEcoule({ type: "repas", id: "d", heure: "12:00" }, "12:15"), true);
+  assert.equal(J.repereEcoule({ type: "note", texte: "x", heure: "09:50" }, "10:05"), true);
+  assert.equal(J.repereEcoule({ type: "repas", id: "d" }, "23:00"), false);
+  assert.equal(J.repereEcoule({ type: "aventure", id: "a", heure: "08:00" }, "12:00"), false);
+  assert.equal(J.repereEcoule({ type: "repas", id: "d", heure: "23:50" }, "23:59"), false);
+});
+
+test("un repas dont l'heure est passée ne reste pas « après »", () => {
+  const p = [
+    { type: "aventure", id: "ecole", heure: "08:30", fait: true },
+    { type: "repas", id: "dejeuner", heure: "12:00" },
+    { type: "repas", id: "gouter", heure: "16:30" },
+    { type: "routine", id: "soir" },
+  ];
+  const ecoule = (h) => (it) => J.repereEcoule(it, h);
+  const coucher = (it) => it.id === "soir";
+  // 16:00 : le déjeuner est passé, le goûter vient après.
+  let r = J.statutsJournee(p, (it) => (it.id === "soir" ? false : null), coucher, ecoule("16:00"));
+  assert.deepEqual(r.statuts, ["fait", "repere-passe", "apres", "plus-tard"]);
+  // 12:10 : encore dans la fenêtre, le déjeuner est annoncé.
+  r = J.statutsJournee(p, (it) => (it.id === "soir" ? false : null), coucher, ecoule("12:10"));
+  assert.deepEqual(r.statuts, ["fait", "apres", "plus-tard", "plus-tard"]);
+  // Sans la fonction, rien ne change (compatibilité).
+  r = J.statutsJournee(p, (it) => (it.id === "soir" ? false : null), coucher);
+  assert.equal(r.statuts[1], "apres");
+});
+
+test("un repas passé avant la routine en cours reste passé, sans gêner maintenant", () => {
+  const p = [
+    { type: "routine", id: "devoirs" },
+    { type: "repas", id: "gouter", heure: "16:30" },
+    { type: "routine", id: "bain" },
+  ];
+  const r = J.statutsJournee(p, () => null, null, (it) => J.repereEcoule(it, "17:00"));
+  assert.deepEqual(r.statuts, ["maintenant", "repere-passe", "apres"]);
+});
+
+// --- Validation par un parent (oubli de l'enfant, tablette déchargée) ---
+const estCoucherV = (it) => it.id === "soir";
+const AVENTURES_V = { piscine: { lieu: "Piscine", recompensePieces: 1 }, parc: { lieu: "Parc", recompensePieces: 0 } };
+const optsV = { estCoucher: estCoucherV, aventure: (id) => AVENTURES_V[id] || null };
+
+test("estValidableParParent : routines, activités et choix faits, jamais le coucher", () => {
+  assert.equal(J.estValidableParParent({ type: "routine", id: "r" }, estCoucherV), true);
+  assert.equal(J.estValidableParParent({ type: "aventure", id: "a" }, estCoucherV), true);
+  assert.equal(J.estValidableParParent({ type: "choix", choisi: "a" }, estCoucherV), true);
+  assert.equal(J.estValidableParParent({ type: "repas", id: "d" }, estCoucherV), false);
+  assert.equal(J.estValidableParParent({ type: "choix", options: ["a", "b"] }, estCoucherV), false);
+  assert.equal(J.estValidableParParent({ type: "routine", id: "r", fait: true }, estCoucherV), false);
+  assert.equal(J.estValidableParParent({ type: "routine", id: "r", passe: true }, estCoucherV), false);
+  assert.equal(J.estValidableParParent({ type: "routine", id: "soir" }, estCoucherV), false);
+});
+
+test("validerParParent : une routine donne son étoile, sans coffre", () => {
+  const etat = { planning: [{ type: "routine", id: "r" }], routines: { r: { fait: [], valide: false, etoileDonnee: false } }, etoiles: 2 };
+  const avant = JSON.stringify(etat);
+  const { etat: e, coffre } = J.validerParParent(etat, 0, optsV);
+  assert.equal(e.planning[0].fait, true);
+  assert.equal(e.routines.r.valide, true);
+  assert.equal(e.routines.r.etoileDonnee, true);
+  assert.equal(e.etoiles, 3);
+  assert.equal(coffre, null);
+  assert.equal(JSON.stringify(etat), avant); // l'état d'origine n'est pas touché
+});
+
+test("validerParParent : une routine déjà étoilée ne donne pas d'étoile en plus", () => {
+  const etat = { planning: [{ type: "routine", id: "r" }], routines: { r: { fait: [], valide: true, etoileDonnee: true } }, etoiles: 2 };
+  const { etat: e } = J.validerParParent(etat, 0, optsV);
+  assert.equal(e.etoiles, 2);
+  assert.equal(e.planning[0].fait, true);
+});
+
+test("validerParParent : une activité à pièce laisse un coffre, pas d'étoile", () => {
+  const etat = { planning: [{ type: "aventure", id: "piscine" }, { type: "aventure", id: "parc" }, { type: "choix", choisi: "piscine" }], routines: {}, etoiles: 1 };
+  let r = J.validerParParent(etat, 0, optsV);
+  assert.equal(r.etat.planning[0].fait, true);
+  assert.deepEqual(r.coffre, { id: "piscine", nom: "Piscine", pieces: 1 });
+  assert.equal(r.etat.etoiles, 1);
+  r = J.validerParParent(etat, 1, optsV);
+  assert.equal(r.etat.planning[1].fait, true);
+  assert.equal(r.coffre, null);
+  r = J.validerParParent(etat, 2, optsV);
+  assert.deepEqual(r.coffre, { id: "piscine", nom: "Piscine", pieces: 1 });
+});
+
+test("validerParParent : un élément non validable ne change rien", () => {
+  const etat = { planning: [{ type: "routine", id: "soir" }, { type: "repas", id: "d" }], routines: { soir: { fait: [], valide: false, etoileDonnee: false } }, etoiles: 0 };
+  for (const i of [0, 1, 5]) {
+    const r = J.validerParParent(etat, i, optsV);
+    assert.deepEqual(r.etat, etat);
+    assert.equal(r.coffre, null);
+  }
+});
+
+test("retirerCoffre : retire un seul coffre identique, signale s'il manque", () => {
+  const c = { id: "piscine", nom: "Piscine", pieces: 1, jour: "2026-11-27" };
+  let r = J.retirerCoffre([c, Object.assign({}, c)], c);
+  assert.equal(r.trouve, true);
+  assert.equal(r.liste.length, 1);
+  r = J.retirerCoffre([], c);
+  assert.equal(r.trouve, false);
+  assert.deepEqual(r.liste, []);
+});
+
+test("validerParParent : rien si la journée affichée n'est plus celle de l'état (minuit passé)", () => {
+  const etat = { jour: "2026-11-28", planning: [{ type: "routine", id: "r" }], routines: {}, etoiles: 0 };
+  const r = J.validerParParent(etat, 0, Object.assign({ jour: "2026-11-27" }, optsV));
+  assert.deepEqual(r.etat, etat);
+  assert.equal(r.coffre, null);
+  assert.equal(J.validerParParent(etat, 0, Object.assign({ jour: "2026-11-28" }, optsV)).etat.etoiles, 1);
+});

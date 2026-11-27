@@ -43,7 +43,9 @@ Détail technique : [`app/README.md`](app/README.md). En bref :
   activité qui a une heure dans le planning n'est jamais « maintenant »
   avant cette heure ; le coucher attend son heure et que tout le reste
   de la journée soit fait — rien n'est sauté (« Rien à faire pour
-  l'instant » s'il ne reste que lui avant son heure).
+  l'instant » s'il ne reste que lui avant son heure). Un repas ou une
+  info qui a une heure passe tout seul dans « déjà fait » 15 minutes
+  après.
 - **Tout s'écoute** : sur chaque écran, 🔊 redit le moment présent et la
   suite, 🗓️🔊 lit toute la journée en allumant chaque élément au moment
   où il est lu.
@@ -79,7 +81,14 @@ Détail technique : [`app/README.md`](app/README.md). En bref :
 - **Préparer une journée** (côté parents) : réordonner en faisant glisser
   les éléments (au doigt ou à la souris, l'emplacement d'arrivée est
   montré), ajouter, retirer ou sauter un élément, ajout rapide par phrase
-  tapée ou dictée.
+  tapée ou dictée. Un élément à qui l'on donne une heure qui ne colle pas
+  avec sa place rejoint sa place parmi les heures. Pour aujourd'hui,
+  l'éditeur montre le même « maintenant » que la liste de l'enfant.
+- **Un oubli se rattrape** : si l'enfant a oublié de cocher (ou si la
+  tablette était déchargée), un parent valide l'élément d'un appui long.
+  Une routine donne son étoile ; une activité qui rapporte une pièce
+  laisse un coffre « 🎁 Un coffre t'attend » que l'enfant ouvre lui-même,
+  même les jours suivants — la pièce ne compte qu'une fois découverte.
 - **Voir demain** : le soir, « Et demain ? » montre et lit la journée du
   lendemain, pour se projeter ; les parents peuvent montrer plutôt toute
   la semaine, ou rien.

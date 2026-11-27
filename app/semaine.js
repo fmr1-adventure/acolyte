@@ -68,6 +68,20 @@ function placerSelonHeure(items, entree, estCoucher) {
   return resultat;
 }
 
+// L'élément `i` vient de recevoir une heure : s'il est hors de l'ordre des
+// heures (une heure plus tardive avant lui, ou plus tôt après lui, hors
+// coucher), il rejoint sa place (cf. placerSelonHeure()). Sinon il ne bouge
+// pas : un parent qui l'a glissé entre deux éléments sans heure garde son
+// choix. Le coucher, lui, ne bouge jamais.
+function rangerSelonHeure(items, i, estCoucher) {
+  const it = items[i];
+  if (!it || !it.heure || (estCoucher && estCoucher(it))) return copieProfonde(items);
+  const tropTot = items.slice(0, i).some(x => x.heure && x.heure > it.heure);
+  const tropTard = items.slice(i + 1).some(x => x.heure && x.heure < it.heure && !(estCoucher && estCoucher(x)));
+  if (!tropTot && !tropTard) return copieProfonde(items);
+  return placerSelonHeure(items.filter((_, k) => k !== i), it, estCoucher);
+}
+
 function estActivite(item, id) { return item.type === "aventure" && item.id === id; }
 
 function quandDeLActivite(semaineType, id) {
@@ -222,5 +236,5 @@ function migrerActivitesDatees(aventures, planningFutur, aujourdhui, planningPou
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { NOMS_JOURS, copieProfonde, cleComparaison, jourSemaineDe, lundiDe, tombeCeJour, creerSemaineType, planningDuJour, prochainesDates, prochaineFois, placerSelonHeure, quandDeLActivite, avecRythmeDeLActivite, appliquerQuand, joursCourts, etiquetteRythme, phraseQuand, differencesJour, ajouterAuxSeptJours, insererActivite, deplacerElement, migrerActivitesDatees };
+  module.exports = { NOMS_JOURS, copieProfonde, cleComparaison, jourSemaineDe, lundiDe, tombeCeJour, creerSemaineType, planningDuJour, prochainesDates, prochaineFois, placerSelonHeure, rangerSelonHeure, quandDeLActivite, avecRythmeDeLActivite, appliquerQuand, joursCourts, etiquetteRythme, phraseQuand, differencesJour, ajouterAuxSeptJours, insererActivite, deplacerElement, migrerActivitesDatees };
 }

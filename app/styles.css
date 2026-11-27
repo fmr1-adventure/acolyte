@@ -315,6 +315,14 @@ html { font-size: clamp(16px, 1.6vw + 12px, 19px); }
 .matin-piece { display: flex; justify-content: center; padding: 6px 0; }
 .matin-piece:empty { display: none; }
 
+/* Coffre laissé par un parent (activité validée) : l'enfant l'ouvre lui-même. */
+.carte-coffre {
+  display: flex; flex-direction: column; gap: 10px; padding: 16px 18px;
+  background: var(--surface-active); border: 3px solid var(--or); box-shadow: var(--shadow-hard);
+}
+.carte-coffre .carte-jour-label { color: var(--or); }
+.coffre-attente-texte { font-size: 20px; font-weight: 800; text-align: left; background: none; border: 0; color: inherit; padding: 0; }
+
 /* ---------- Écoute (🔊 maintenant, 🗓️🔊 toute la journée) ---------- */
 .groupe-ecoute { display: flex; gap: 8px; flex-shrink: 0; }
 .btn-ecoute-journee { position: relative; padding: 0; }
@@ -823,7 +831,7 @@ html { font-size: clamp(16px, 1.6vw + 12px, 19px); }
 .ligne-journee.type-note { border-left: 5px dashed var(--type-note); border-style: dashed; }
 .ligne-journee.type-choix { border-left: 5px solid var(--type-choix); }
 
-/* Repère "maintenant/ensuite" (cf. reperesJournee() dans app.js) : une
+/* Repère "maintenant/après" (cf. reperesJournee() dans app.js, le même que la liste de l'enfant) : une
    mise en avant visuelle, jamais une logique de blocage. */
 .ligne-journee.journee-maintenant { border-color: var(--accent); box-shadow: var(--shadow-hard); }
 .ligne-journee.journee-suivant { opacity: .82; }
@@ -852,6 +860,10 @@ html { font-size: clamp(16px, 1.6vw + 12px, 19px); }
   background: var(--surface-active); border: 2px solid var(--surface-high); color: var(--text);
 }
 .btn-mini-edition:disabled { opacity: .3; }
+/* ✓ d'un parent : se remplit pendant l'appui long (cf. protegerParAppuiLong). */
+.btn-valider-parent { position: relative; overflow: hidden; color: var(--accent); }
+.btn-valider-parent::after { content: ""; position: absolute; left: 0; bottom: 0; width: 100%; height: 0; background: var(--accent); opacity: .35; }
+.btn-valider-parent.maintien::after { height: 100%; transition: height .9s linear; }
 .btn-mini-edition:active:not(:disabled) { transform: translate(1px, 1px); }
 .btn-retirer { color: #E8867A; }
 /* Glisser-déposer du planning (cf. rendreLignePlanningGlissable() dans

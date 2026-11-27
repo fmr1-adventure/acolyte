@@ -18,6 +18,19 @@ function heureAtteinte(item, heureHHMM, heureParDefaut) {
   return h ? heureHHMM >= h : null;
 }
 
+// Un repère (repas, info) avec une heure est passé 15 minutes après elle,
+// où qu'il soit dans la liste : on a le temps de passer à table, puis
+// la liste n'annonce plus un déjeuner à 16 h. Sans heure, il passe quand
+// la liste le dépasse (cf. statutsJournee()).
+const FENETRE_REPERE_MIN = 15;
+function repereEcoule(item, heureHHMM) {
+  if (estAFaire(item) || !item.heure) return false;
+  const [h, m] = item.heure.split(":").map(Number);
+  const fin = h * 60 + m + FENETRE_REPERE_MIN;
+  const finHHMM = String(Math.floor(fin / 60)).padStart(2, "0") + ":" + String(fin % 60).padStart(2, "0");
+  return heureHHMM >= finHHMM;
+}
+
 // `horaire(item)` : `null` si l'item n'a pas d'heure de déblocage, sinon
 // `true`/`false` selon qu'elle est atteinte (cf. heureAtteinte()). Avant
 // son heure, un item n'est jamais « maintenant » : il attend plus tard,
@@ -28,12 +41,13 @@ function heureAtteinte(item, heureHHMM, heureParDefaut) {
 // sienne — sauf `cloture(item)` (le coucher), qui clôt la journée : il
 // attend que tout le reste soit fait, où qu'il soit dans la liste (une
 // routine ajoutée après lui compris). Rien n'est jamais sauté, seul un
-// parent peut passer un item.
-function statutsJournee(planning, horaire, cloture) {
+// parent peut passer un item. `ecoule(item)` (facultatif, cf.
+// repereEcoule()) : un repère dont l'heure est passée l'est d'emblée.
+function statutsJournee(planning, horaire, cloture, ecoule) {
   const attendSonHeure = (it) => horaire(it) === false;
   const attendLaFin = (it, i) => cloture && cloture(it) && planning.some((autre, j) => j !== i && resteAFaire(autre) && !cloture(autre));
   const maintenant = planning.findIndex((it, i) => resteAFaire(it) && !attendSonHeure(it) && !attendLaFin(it, i));
-  const statuts = planning.map(it => (it.fait ? "fait" : it.passe ? "passe" : null));
+  const statuts = planning.map(it => (it.fait ? "fait" : it.passe ? "passe" : ecoule && ecoule(it) ? "repere-passe" : null));
 
   let debutSuite;
   if (maintenant !== -1) {
@@ -138,6 +152,53 @@ function phraseJourAVenir(intro, items, estActivite, nomDe) {
   return [intro, ...moments.map(m => finPhrase(m.moment + " : " + enumeration(m.noms)))].join(" ");
 }
 
+// Validation par un parent (« Ma journée », aujourd'hui) d'un oubli de
+// l'enfant : une routine, une activité, ou un moment au choix dont
+// l'activité est choisie ; ni déjà faite, ni sautée, ni le coucher (qui
+// clôt la journée et reste à l'enfant).
+function estValidableParParent(item, estCoucher) {
+  if (!item || item.fait || item.passe) return false;
+  if (estCoucher && estCoucher(item)) return false;
+  return item.type === "routine" || item.type === "aventure" || (item.type === "choix" && !!item.choisi);
+}
+
+// Ce que la validation de l'item `i` change, sur une COPIE de `etat` : une
+// routine est validée et donne son étoile (une seule par jour, comme
+// quand l'enfant la fait) ; une activité qui rapporte des pièces renvoie
+// un `coffre` { id, nom, pieces } que l'enfant ouvrira lui-même.
+// `aventure(id)` -> { lieu, recompensePieces } ou null.
+// `options.jour` (facultatif) : le jour que montrait l'écran ; si minuit
+// est passé entre-temps, l'indice `i` ne désigne plus la même ligne et
+// rien n'est validé.
+function validerParParent(etat, i, options) {
+  const item = etat.planning[i];
+  if (options.jour && etat.jour !== options.jour) return { etat, coffre: null };
+  if (!estValidableParParent(item, options.estCoucher)) return { etat, coffre: null };
+  const copie = JSON.parse(JSON.stringify(etat));
+  copie.planning[i].fait = true;
+  if (item.type === "routine") {
+    copie.routines = copie.routines || {};
+    const r = copie.routines[item.id] || (copie.routines[item.id] = { fait: [], valide: false, etoileDonnee: false });
+    r.valide = true;
+    if (!r.etoileDonnee) { r.etoileDonnee = true; copie.etoiles = (copie.etoiles || 0) + 1; }
+    return { etat: copie, coffre: null };
+  }
+  const id = item.type === "choix" ? item.choisi : item.id;
+  const a = options.aventure(id);
+  const coffre = a && a.recompensePieces > 0 ? { id, nom: a.lieu, pieces: a.recompensePieces } : null;
+  return { etat: copie, coffre };
+}
+
+// Retire UN coffre en attente identique à `coffre` (par son contenu : la
+// liste a pu changer depuis l'affichage). `trouve: false` : il n'y est
+// plus (déjà ouvert), donc aucune pièce à donner.
+function retirerCoffre(liste, coffre) {
+  const cle = JSON.stringify(coffre);
+  const pos = liste.findIndex(x => JSON.stringify(x) === cle);
+  if (pos === -1) return { liste: liste.slice(), trouve: false };
+  return { liste: liste.slice(0, pos).concat(liste.slice(pos + 1)), trouve: true };
+}
+
 // La prochaine sortie de la liste, où se pose le bouton « Partir à
 // l'aventure » : la première encore à venir (maintenant, après ou plus
 // tard) — `-1` s'il n'y en a plus. `estSortie(item)` dit si un item est une
@@ -146,4 +207,4 @@ function indexProchaineSortie(planning, statuts, estSortie) {
   return planning.findIndex((it, i) => ["maintenant", "apres", "plus-tard"].includes(statuts[i]) && estSortie(it));
 }
 
-if (typeof module !== "undefined") module.exports = { estAFaire, heureAtteinte, statutsJournee, phrasesJournee, phraseMaintenant, indexAMarquer, indexProchaineSortie, finPhrase, momentsDuJour, phraseJourAVenir };
+if (typeof module !== "undefined") module.exports = { estAFaire, heureAtteinte, repereEcoule, statutsJournee, phrasesJournee, phraseMaintenant, indexAMarquer, indexProchaineSortie, estValidableParParent, validerParParent, retirerCoffre, finPhrase, momentsDuJour, phraseJourAVenir };

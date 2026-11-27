@@ -47,7 +47,7 @@
 // caches et on recharge, une seule fois par session, avant d'exécuter
 // quoi que ce soit d'autre.
 // ---------------------------------------------------------------------
-const VERSION_APP = "27";
+const VERSION_APP = "29";
 
 // Journal technique de l'appareil (`acolyte_journal`, partagé par appareil
 // comme le code parent) : démarrages, rechargements et erreurs non
@@ -1643,8 +1643,10 @@ function horaireItem(item) {
 }
 // Le coucher clôt la journée : il attend que tout le reste soit fait, même
 // une activité du soir qui attend son heure ou un item placé après lui.
+// Un repas ou une info passe tout seul 15 min après son heure.
 function statutsDuJour(planning) {
-  return statutsJournee(planning, horaireItem, estItemCoucher);
+  const heure = heureActuelleHHMM();
+  return statutsJournee(planning, horaireItem, estItemCoucher, it => repereEcoule(it, heure));
 }
 
 // Nature d'un item pour sa couleur : une activité sans `nature` est une
@@ -1823,6 +1825,55 @@ function finirMatin() {
   setTimeout(() => dire(texte), 300);
 }
 
+// ---------------------------------------------------------------------
+// Coffres en attente : une activité à pièce validée par un parent (cf.
+// validerItemParParent()) laisse un coffre que l'enfant ouvre lui-même.
+// Rangés hors de la journée (`cle("coffres")`), ils survivent à minuit :
+// aucune pièce ne compte tant que l'enfant ne l'a pas découverte.
+// ---------------------------------------------------------------------
+function chargerCoffres() {
+  const c = lireJSON("coffres", []);
+  return Array.isArray(c) ? c.filter(x => x && x.pieces > 0) : [];
+}
+function sauverCoffres(liste) { ecrireJSON("coffres", liste); }
+function ajouterCoffre(coffre) {
+  sauverCoffres(chargerCoffres().concat([Object.assign({}, coffre, { jour: cleJour() })]));
+}
+
+function construireCartesCoffres(liste) {
+  chargerCoffres().forEach((c, k) => {
+    const carte = document.createElement("div");
+    carte.className = "carte-coffre";
+    carte.innerHTML = `<div class="carte-jour-label">🎁 UN COFFRE T'ATTEND</div>`;
+    const texte = document.createElement("button");
+    texte.type = "button";
+    texte.className = "coffre-attente-texte";
+    texte.textContent = c.nom;
+    texte.onclick = () => dire("Un coffre t'attend : " + c.nom + ".");
+    const bouton = document.createElement("button");
+    bouton.type = "button";
+    bouton.className = "btn-continuer btn-cest-parti-jour";
+    bouton.textContent = "Ouvrir mon coffre 🎁";
+    bouton.onclick = () => ouvrirCoffreEnAttente(k);
+    carte.append(texte, bouton);
+    liste.appendChild(carte);
+  });
+}
+
+function ouvrirCoffreEnAttente(k) {
+  const c = chargerCoffres()[k];
+  if (!c) return;
+  // Retiré par son contenu (cf. retirerCoffre()) au moment d'ouvrir ; déjà
+  // ouvert entre-temps : retour à la liste, sans pièce.
+  if (!retirerCoffre(chargerCoffres(), c).trouve) { construireMenu(); return; }
+  ouvrirCoffre(null, null, () => construireMenu(), () => {
+    const r = retirerCoffre(chargerCoffres(), c);
+    if (!r.trouve) return remplirCoffrePiece(c.nom, 0);
+    sauverCoffres(r.liste);
+    return remplirCoffrePiece(c.nom, c.pieces);
+  });
+}
+
 function construireListeJour(etat) {
   listeJourConstruite = true;
   const planning = planningDeLaListe(etat);
@@ -1830,6 +1881,7 @@ function construireListeJour(etat) {
   const liste = document.getElementById("liste-journee");
   liste.innerHTML = "";
   construireCarteMatin(liste);
+  construireCartesCoffres(liste);
 
   const visibles = planning.map((item, i) => ({ item, i, lib: libelleItemPlanning(item), statut: resultat.statuts[i] }))
     .filter(v => v.lib && v.statut !== "passe");
@@ -2666,42 +2718,33 @@ function dateMoyenne(dateKey) {
 
 // "HH:MM" (24h, zéro-paddé) de l'heure actuelle — respecte
 // `dateDebugForcee` comme `disponibleApresHeure` (cf. construireMenu),
-// pour rester testable au panneau debug. Uniquement pour l'AFFICHAGE du
-// repère "maintenant" ci-dessous, jamais pour du déblocage.
+// pour rester testable au panneau debug. Sert au déblocage horaire des
+// items (horaireItem()) et à la découverte de la jauge — jamais au
+// changement de jour (cf. cleJour()).
 function heureActuelleHHMM() {
   const d = dateActuelle();
   return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 }
 
-// Repère "maintenant/ensuite" pour "Ma journée" : ne bloque/débloque
-// jamais rien (cf. commentaire de `planningParDefaut()`). N'a de sens
-// que pour AUJOURD'HUI (une date future n'a pas d'"heure actuelle" à
-// comparer) — retourne directement les deux index à `null` sinon, qui
-// est déjà exactement ce que le rendu sait afficher pour une journée
-// sans heure : aucun branchement supplémentaire nécessaire pour faire
-// disparaître le repère en mode planning à venir.
-// Parcourt `planning` dans son ORDRE D'AFFICHAGE — jamais retrié par
-// heure, l'ordre du planning reste la seule source de vérité, l'heure
-// n'est qu'une annotation. Un item sans `heure` est simplement absent de
-// ce calcul. "Courant" = le dernier item avec heure ≤ maintenant
-// rencontré en parcourant la liste ; "suivant" = le premier avec
-// heure > maintenant rencontré après.
-function reperesJournee(planning) {
+// Repère "maintenant/après" pour "Ma journée" : exactement celui de la
+// liste de l'enfant (statutsDuJour(), même planning, mêmes indices), pour
+// que le parent et l'enfant voient toujours le même « maintenant ».
+// Avant, ce repère suivait la seule horloge (le dernier item dont l'heure
+// était passée) : une activité placée à une heure déjà passée y devenait
+// « maintenant » alors que l'enfant avait encore une routine à finir
+// avant elle, et la voyait en « après ». N'a de sens que pour
+// AUJOURD'HUI : `null` partout pour un jour à venir ou la semaine type.
+function reperesJournee() {
   if (!planningCibleEstAujourdhui()) return { courantIdx: null, suivantIdx: null };
-  const maintenant = heureActuelleHHMM();
-  const timed = [];
-  planning.forEach((item, i) => { if (item.heure) timed.push(i); });
-  let courantIdx = null;
-  timed.forEach(i => { if (planning[i].heure <= maintenant) courantIdx = i; });
-  const suivant = timed.find(i => i > (courantIdx === null ? -1 : courantIdx) && planning[i].heure > maintenant);
-  return { courantIdx, suivantIdx: suivant === undefined ? null : suivant };
+  const r = statutsDuJour(planningDeLaListe(chargerEtat()));
+  return { courantIdx: r.maintenant, suivantIdx: r.apres };
 }
 
 function construireJournee() {
   const planning = chargerPlanningCible();
   const conteneur = document.getElementById("journee-contenu");
   conteneur.innerHTML = "";
-  const { courantIdx, suivantIdx } = reperesJournee(planning);
+  const { courantIdx, suivantIdx } = reperesJournee();
 
   const jourSemaine = planningCibleEstAujourdhui() ? null : planningCible.jourSemaine;
   const modeTrame = !planningCibleEstAujourdhui() && !!planningCible.trame;
@@ -2769,6 +2812,7 @@ function construireJournee() {
       btnSauter.textContent = aujourdhui && item.passe ? "↩︎" : "⏭";
       btnSauter.setAttribute("aria-label", (aujourdhui && item.passe ? "Reprendre « " : "Sauter ce jour-là « ") + lib.nom + " »");
       btnSauter.onclick = () => aujourdhui ? basculerPasseItemPlanning(i) : retirerItemPlanning(i);
+      if (aujourdhui && estValidableParParent(item, estItemCoucher)) controles.appendChild(boutonValiderParParent(i, lib.nom));
       if (!(aujourdhui && item.fait)) controles.appendChild(btnSauter);
       ligne.appendChild(controles);
     } else if (journeeEnEdition) {
@@ -2804,6 +2848,7 @@ function construireJournee() {
       // Sauter un élément d'aujourd'hui sans le retirer (ex. une sortie
       // annulée) : il n'est plus jamais « maintenant » dans la liste de
       // l'enfant, et se reprend d'un appui.
+      if (aujourdhui && estValidableParParent(item, estItemCoucher)) controles.appendChild(boutonValiderParParent(i, lib.nom));
       if (aujourdhui && estAFaire(item) && !item.fait) {
         const btnSauter = document.createElement("button");
         btnSauter.className = "btn-mini-edition";
@@ -3032,6 +3077,31 @@ function retirerItemPlanning(i) {
   construireJournee();
 }
 
+// Un oubli de l'enfant (ou une tablette déchargée) validé par un parent,
+// aujourd'hui seulement : une routine donne son étoile, une activité à
+// pièce laisse un coffre que l'enfant ouvrira lui-même (cf. journee.js,
+// validerParParent(), et les coffres en attente). Pas d'annulation.
+function validerItemParParent(i) {
+  if (!planningCibleEstAujourdhui()) return;
+  // Minuit passé, écran resté ouvert : la page repart sur le nouveau jour.
+  if (rechargerSiNouveauJour()) return;
+  const { etat, coffre } = validerParParent(chargerEtat(), i, { estCoucher: estItemCoucher, aventure: aventureParId, jour: cleJour() });
+  sauverEtat(etat);
+  if (coffre) ajouterCoffre(coffre);
+  if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
+  construireJournee();
+}
+// Appui long, pour qu'un appui par erreur ne valide rien.
+function boutonValiderParParent(i, nom) {
+  const bouton = document.createElement("button");
+  bouton.type = "button";
+  bouton.className = "btn-mini-edition btn-valider-parent";
+  bouton.textContent = "✓";
+  bouton.setAttribute("aria-label", "Valider « " + nom + " » (appui long)");
+  protegerParAppuiLong(bouton, () => validerItemParParent(i));
+  return bouton;
+}
+
 function basculerPasseItemPlanning(i) {
   const planning = chargerPlanningCible();
   if (planning[i].passe) delete planning[i].passe; else planning[i].passe = true;
@@ -3042,11 +3112,14 @@ function basculerPasseItemPlanning(i) {
 // Valeur vide (`<input type="time">` vidé par le parent) : `heure`
 // retiré plutôt que mis à "", pour que `item.heure` reste testable en
 // simple booléen partout ailleurs (`if (item.heure)`, cf. reperesJournee/
-// construireJournee/libelleItemPlanning).
+// construireJournee/libelleItemPlanning). Une heure hors de l'ordre de la
+// liste y replace l'élément (cf. rangerSelonHeure()) : ajouté juste avant
+// le coucher puis mis à 10:00, il ne reste pas après le dîner — chez
+// l'enfant, le goûter et le dîner passeraient pour déjà passés.
 function definirHeureItemPlanning(i, valeur) {
   const planning = chargerPlanningCible();
   if (valeur) planning[i].heure = valeur; else delete planning[i].heure;
-  sauverPlanningCible(planning);
+  sauverPlanningCible(valeur ? rangerSelonHeure(planning, i, estItemCoucher) : planning);
   construireJournee();
 }
 
@@ -7508,17 +7581,21 @@ function terminerAventure(a) {
   marquerItemFait(etat, "aventure", a.id);
   sauverEtat(etat);
   if (a.recompensePieces > 0) {
-    ouvrirCoffre(null, null, () => construireMenu(), () => {
-      const total = ajouterPieces(a.recompensePieces);
-      const prenom = profilActif().prenom;
-      document.getElementById("coffre-texte").textContent = "Bravo " + prenom + ", tu as fait : " + a.lieu + " !";
-      document.getElementById("coffre-recompense-texte").replaceChildren(
-        "+ " + a.recompensePieces + " ", elementPiece(1), " (" + total + " au total)");
-      return { texteVoix: "Bravo " + prenom + ", tu as gagné une pièce !", symbolesConfettis: ["✨", "⭐", "🎉", "✨", "⭐"], emojiRevele: "pièce" };
-    });
+    ouvrirCoffre(null, null, () => construireMenu(), () => remplirCoffrePiece(a.lieu, a.recompensePieces));
     return;
   }
   construireMenu();
+}
+
+// À l'ouverture d'un coffre à pièce (activité finie, ou coffre laissé par
+// un parent) : la pièce n'est donnée qu'ici, quand l'enfant ouvre.
+function remplirCoffrePiece(nom, pieces) {
+  const total = ajouterPieces(pieces);
+  const prenom = profilActif().prenom;
+  document.getElementById("coffre-texte").textContent = "Bravo " + prenom + ", tu as fait : " + nom + " !";
+  document.getElementById("coffre-recompense-texte").replaceChildren(
+    "+ " + pieces + " ", elementPiece(1), " (" + total + " au total)");
+  return { texteVoix: "Bravo " + prenom + ", tu as gagné une pièce !", symbolesConfettis: ["✨", "⭐", "🎉", "✨", "⭐"], emojiRevele: "pièce" };
 }
 
 function reinitialiserTout() {

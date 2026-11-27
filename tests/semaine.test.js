@@ -277,3 +277,28 @@ test("avecRythmeDeLActivite : ajoutée à un autre jour, une activité reprend s
   const q = S.quandDeLActivite(ajoute, "ortho");
   assert.deepEqual(S.appliquerQuand(ajoute, "ortho", { jours: q.jours, heure: q.heure || "", rythme: q.rythme }), ajoute);
 });
+
+test("rangerSelonHeure : un élément qui reçoit une heure rejoint sa place, sinon ne bouge pas", () => {
+  const ids = (items) => items.map(i => i.id);
+  const jour = [
+    { type: "repas", id: "dej", heure: "12:00" },
+    { type: "repas", id: "gouter", heure: "16:30" },
+    { type: "repas", id: "diner", heure: "19:30" },
+    { type: "aventure", id: "x", heure: "10:00" },
+    { type: "routine", id: "soir" },
+  ];
+  // Ajoutée avant le coucher puis mise à 10:00 : elle remonte avant le déjeuner.
+  assert.deepEqual(ids(S.rangerSelonHeure(jour, 3, coucher)), ["x", "dej", "gouter", "diner", "soir"]);
+  // Mise à 17:00 : entre le goûter et le dîner.
+  const j17 = S.copieProfonde(jour); j17[3].heure = "17:00";
+  assert.deepEqual(ids(S.rangerSelonHeure(j17, 3, coucher)), ["dej", "gouter", "x", "diner", "soir"]);
+  // Déjà à sa place (ou glissée là par un parent entre deux éléments sans heure) : rien ne bouge.
+  const enPlace = [{ type: "repas", id: "dej", heure: "12:00" }, { type: "routine", id: "r" }, { type: "aventure", id: "x", heure: "14:00" }, { type: "routine", id: "r2" }, { type: "repas", id: "diner", heure: "19:30" }, { type: "routine", id: "soir" }];
+  assert.deepEqual(ids(S.rangerSelonHeure(enPlace, 2, coucher)), ["dej", "r", "x", "r2", "diner", "soir"]);
+  // Sans heure, ou le coucher lui-même : rien ne bouge.
+  const sansHeure = S.copieProfonde(jour); delete sansHeure[3].heure;
+  assert.deepEqual(ids(S.rangerSelonHeure(sansHeure, 3, coucher)), ids(jour));
+  const coucherHeure = S.copieProfonde(jour); coucherHeure[4].heure = "08:00";
+  assert.deepEqual(ids(S.rangerSelonHeure(coucherHeure, 4, coucher)), ids(jour));
+  assert.equal(jour[3].id, "x"); // l'entrée n'est pas modifiée
+});
